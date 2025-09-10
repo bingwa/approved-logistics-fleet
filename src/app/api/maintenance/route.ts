@@ -5,7 +5,7 @@ import prisma from '@/lib/prisma'
 
 export async function GET(request: NextRequest) {
   console.log('🚀 Starting GET /api/maintenance request')
-  
+
   try {
     // Authentication check (optional for debugging)
     let session = null
@@ -29,7 +29,6 @@ export async function GET(request: NextRequest) {
 
     console.log('🔄 Executing maintenance records query...')
     const startTime = Date.now()
-
     const maintenanceRecords = await prisma.maintenanceRecord.findMany({
       where: whereConditions,
       include: {
@@ -53,7 +52,7 @@ export async function GET(request: NextRequest) {
           select: {
             name: true,
           }
-        }
+        },
       },
       orderBy: { serviceDate: 'desc' },
     })
@@ -141,6 +140,131 @@ export async function GET(request: NextRequest) {
         message: error?.message,
         code: error?.code,
         type: error?.constructor?.name
+      } : undefined
+    }, { status: 500 })
+  }
+}
+
+export async function POST(request: NextRequest) {
+  console.log('🚀 Starting POST /api/maintenance request')
+
+  try {
+    // Authentication check
+    const session = await getServerSession(authOptions)
+    if (!session?.user?.id) {
+      console.log('❌ No session found')
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    console.log('👤 Authenticated user:', session.user.id)
+
+    // Parse request body
+    const body = await request.json()
+    console.log('📝 Received maintenance data:', body)
+
+    const {
+      truckId,
+      serviceDate,
+      serviceType,
+      maintenanceCategory,
+      description,
+      laborCost,
+      vendorName,
+      vendorLocation,
+      technicianName,
+      mileageAtService,
+      nextServiceDue,
+      routeTaken,
+      receiptUrl,
+      spareParts
+    } = body
+
+    // Validate required fields
+    if (!truckId || !serviceDate || !serviceType) {
+      return NextResponse.json({
+        error: 'Missing required fields: truckId, serviceDate, serviceType',
+        success: false
+      }, { status: 400 })
+    }
+
+    // Create maintenance record with spare parts
+    console.log('💾 Creating maintenance record...')
+    const result = await prisma.maintenanceRecord.create({
+      data: {
+        truckId,
+        serviceDate: new Date(serviceDate),
+        serviceType,
+        maintenanceCategory: maintenanceCategory || 'CORRECTIVE',
+        description: description || '',
+        laborCost: Number(laborCost) || 0,
+        vendorName: vendorName || '',
+        vendorLocation: vendorLocation || '',
+        technicianName: technicianName || '',
+        mileageAtService: mileageAtService ? Number(mileageAtService) : null,
+        nextServiceDue: nextServiceDue ? new Date(nextServiceDue) : null,
+        routeTaken: routeTaken || '',
+        receiptUrl: receiptUrl || '',
+        status: 'COMPLETED',
+        createdBy: session.user.id,
+        spareParts: {
+          create: (spareParts || []).map((part: any) => ({
+            name: part.name,
+            quantity: Number(part.quantity) || 0,
+            unitPrice: Number(part.unitPrice) || 0,
+            totalPrice: Number(part.totalPrice) || 0,
+            truckId: truckId
+          }))
+        }
+      },
+      include: {
+        truck: {
+          select: {
+            registration: true,
+            make: true,
+            model: true
+          }
+        },
+        spareParts: true,
+        user: {
+          select: {
+            name: true
+          }
+        }
+      }
+    })
+
+    console.log('✅ Maintenance record created successfully:', result.id)
+
+    return NextResponse.json({
+      success: true,
+      data: result,
+      message: 'Maintenance record created successfully'
+    })
+
+  } catch (error: any) {
+    console.error('❌ ERROR creating maintenance record:', error)
+
+    // Handle Prisma specific errors
+    if (error?.code === 'P2002') {
+      return NextResponse.json({
+        error: 'Duplicate record error',
+        success: false
+      }, { status: 409 })
+    }
+
+    if (error?.code === 'P2003') {
+      return NextResponse.json({
+        error: 'Invalid truck ID - truck not found',
+        success: false
+      }, { status: 400 })
+    }
+
+    return NextResponse.json({
+      error: 'Failed to create maintenance record',
+      success: false,
+      debug: process.env.NODE_ENV === 'development' ? {
+        message: error?.message,
+        code: error?.code
       } : undefined
     }, { status: 500 })
   }
