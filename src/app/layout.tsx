@@ -4,9 +4,7 @@ import './workspace.css'
 import type { Metadata, Viewport } from 'next'
 import { Inter } from 'next/font/google'
 import QueryProvider from '@/components/providers/QueryProvider'
-import { ThemeProvider } from '@/context/theme-context'
 import SessionProvider from '@/components/providers/SessionProvider'
-import 'animate.css'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
@@ -24,12 +22,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-
-
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0f172a' }
-  ],
+  themeColor: '#ffffff',
+  colorScheme: 'light',
 }
 
 export default function RootLayout({
@@ -41,14 +35,11 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning className={inter.className+" "+inter.variable}>
       <body className="bg-background text-foreground antialiased">
         <SessionProvider>
-          <ThemeProvider>
-            <QueryProvider>
-              {children}
-            </QueryProvider>
-          </ThemeProvider>
+          <QueryProvider>
+            {children}
+          </QueryProvider>
         </SessionProvider>
       </body>
     </html>
   )
 }
-
