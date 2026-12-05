@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -160,14 +161,7 @@ export default function Page() {
   }
   return (
     <>
-      <div className="page-toolbar">
-        <div>
-          <h2>Turn records into a clearer picture.</h2>
-          <p style={{ marginTop: 4 }}>
-            Download the figures behind your day-to-day decisions.
-          </p>
-        </div>
-      </div>
+      <PageHeader subtitle="Fuel, maintenance and compliance figures for any period" />
       <section className="panel" style={{ marginBottom: 20 }}>
         <div className="panel-heading">
           <h2>Reporting period</h2>

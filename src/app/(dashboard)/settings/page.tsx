@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import {
@@ -231,12 +232,7 @@ export default function Page() {
     return <Failure error={error || "Settings unavailable"} retry={reload} />;
   return (
     <>
-      <div className="page-toolbar">
-        <div>
-          <h2>Your workspace, your way.</h2>
-          <p>Manage your account, alerts and viewing preferences.</p>
-        </div>
-      </div>
+      <PageHeader subtitle="Account, alerts and viewing preferences" />
       <div className="settings-cards">
         <section className="panel">
           <div className="panel-heading">

@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -65,9 +66,7 @@ export default function Page() {
     return <Failure error={error || "Profile unavailable"} retry={reload} />;
   return (
     <>
-      <div className="page-toolbar">
-        <p>A few details that make this workspace yours.</p>
-      </div>
+      <PageHeader subtitle="Your name, contact details and password" />
       <div className="content-grid">
         <section className="panel">
           <div className="panel-heading">

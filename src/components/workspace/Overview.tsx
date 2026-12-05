@@ -10,8 +10,8 @@ import {
   ArrowUpRight,
   Plus,
   ArrowRight,
-  FileText,
   Activity,
+  ChevronDown,
 } from "lucide-react";
 import {
   read,
@@ -26,6 +26,13 @@ import {
   type RecordRow,
 } from "./shared";
 import { ActivityForm } from "./ActivityForm";
+import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Coverage } from "./ComplianceCoverage";
 import { DOCUMENT_LABELS } from "@/lib/compliance";
 import {
@@ -84,8 +91,48 @@ export function Overview() {
       active = false;
     };
   }, [version]);
+  const firstName = session?.user?.name?.split(/\s+/)[0];
+  const header = (
+    <PageHeader
+      subtitle={firstName ? "Welcome back, " + firstName : "Welcome back"}
+      actions={
+        session?.user.role !== "VIEWER" && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <button className="primary-action" aria-label="New record">
+                <Plus size={16} />
+                <span className="action-label">New record</span>
+                <ChevronDown size={15} className="action-chevron" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="action-menu" align="end">
+              {(
+                [
+                  ["fuel", "Fuel fill-up", "Litres, cost and odometer", Fuel],
+                  ["maintenance", "Service or repair", "Work done, parts and labour", Wrench],
+                  ["compliance", "Compliance document", "Licence, inspection or insurance", ShieldCheck],
+                ] as const
+              ).map(([key, name, hint, Icon]) => (
+                <DropdownMenuItem key={key} onSelect={() => setKind(key)}>
+                  <span className="menu-item-icon">
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span>
+                    <strong>{name}</strong>
+                    <small>{hint}</small>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      }
+    />
+  );
   if (loading)
     return (
+      <>
+      {header}
       <div className="content-grid">
         <section className="panel">
           <Loading />
@@ -95,13 +142,17 @@ export function Overview() {
           <Loading />
         </section>
       </div>
+      </>
     );
   if (error || !data)
     return (
+      <>
+      {header}
       <Failure
         error={error || "Overview unavailable"}
         retry={() => setVersion((v) => v + 1)}
       />
+      </>
     );
   const now = new Date(),
     cutoff = period === "all" ? 0 : now.getTime() - Number(period) * 86400000;
@@ -168,34 +219,7 @@ export function Overview() {
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <>
-      <div className="overview-toolbar">
-        <div>
-          <h2>Fleet summary</h2>
-          <p>Vehicles, running costs and the work that needs your attention.</p>
-        </div>
-        <div className="actions">
-          <select
-            aria-label="Cost reporting period"
-            className="period-select"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-          >
-            <option value="all">All time</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
-          <Link className="secondary-action" href="/reports">
-            <FileText size={16} />
-            Reports
-          </Link>
-          {session?.user.role !== "VIEWER" && (
-            <button className="primary-action" onClick={() => setKind("fuel")}>
-              <Plus size={16} />
-              Record activity
-            </button>
-          )}
-        </div>
-      </div>
+      {header}
       <div className="kpi-grid">
         {[
           {
@@ -243,13 +267,11 @@ export function Overview() {
             key={title}
             data-tone={tone ?? "neutral"}
           >
-            <div className="kpi-top">
-              <span>{title}</span>
-              <span className="detail-icon">
-                <Icon size={18} />
-              </span>
-            </div>
+            <span className="kpi-icon" aria-hidden="true">
+              <Icon size={19} />
+            </span>
             <strong>{value}</strong>
+            <span className="kpi-label">{title}</span>
             <small>{note}</small>
           </Link>
         ))}
@@ -267,13 +289,16 @@ export function Overview() {
                   · Fuel, servicing and certificates
                 </p>
               </div>
-              <Link
-                className="icon-action"
-                href="/reports"
-                aria-label="Explore operating costs"
+              <select
+                aria-label="Cost reporting period"
+                className="period-select"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
               >
-                <ArrowUpRight size={18} />
-              </Link>
+                <option value="all">All time</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </select>
             </div>
             <div className="operating-summary">
               <div>

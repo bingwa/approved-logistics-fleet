@@ -1,4 +1,6 @@
 "use client";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Stepper } from "./Stepper";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -163,18 +165,11 @@ function DriverEditor({
   if (loadError) return <Failure error={loadError} retry={reload} />;
   return (
     <form onSubmit={submit} aria-busy={busy}>
-      <ol className="wizard-steps">
-        {["Personal details", "Licence & assignment", "Review & save"].map(
-          (s, i) => (
-            <li
-              className={step === i ? "current" : step > i ? "complete" : ""}
-              key={s}
-            >
-              {i + 1}. {s}
-            </li>
-          ),
-        )}
-      </ol>
+      <Stepper
+        steps={["Personal details", "Licence & assignment", "Review & save"]}
+        current={step}
+        onStep={busy ? undefined : (i) => setStep(i)}
+      />
       <div className="wizard-body">
         {step < 2 ? (
           <>
@@ -331,7 +326,7 @@ function DriverEditor({
         </div>
       )}
       <div className="wizard-footer">
-        <span className="muted small">Step {step + 1} of 3</span>
+        <span />
         <div>
           {step > 0 && (
             <button
@@ -379,33 +374,37 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
   );
   return (
     <>
-      <div className="page-toolbar">
-        <div>
-          {detail ? (
-            <Link className="secondary-action" href="/drivers">
-              <ArrowLeft size={15} />
-              All drivers
-            </Link>
-          ) : (
-            <>
-              <h2>The people behind your fleet.</h2>
-              <p>
-                {data.drivers.length} driver profiles · Contacts, credentials
-                and assignments.
-              </p>
-            </>
-          )}
-        </div>
-        {data.canManage && (
-          <button
-            className="primary-action"
-            onClick={() => setEditing(selected || true)}
-          >
-            <Plus size={16} />
-            {selected ? "Edit profile" : "Add driver"}
-          </button>
-        )}
-      </div>
+      <PageHeader
+        subtitle={
+          detail
+            ? selected?.fullName || "Driver profile"
+            : data.drivers.length +
+              (data.drivers.length === 1 ? " driver" : " drivers") +
+              " · contacts, licences and assignments"
+        }
+        actions={
+          <>
+            {detail && (
+              <Link className="secondary-action" href="/drivers" aria-label="All drivers">
+                <ArrowLeft size={15} />
+                <span className="action-label">All drivers</span>
+              </Link>
+            )}
+            {data.canManage && (
+              <button
+                className="primary-action"
+                onClick={() => setEditing(selected || true)}
+                aria-label={selected ? "Edit profile" : "Add driver"}
+              >
+                <Plus size={16} />
+                <span className="action-label">
+                  {selected ? "Edit profile" : "Add driver"}
+                </span>
+              </button>
+            )}
+          </>
+        }
+      />
       {detail ? (
         selected ? (
           <div className="content-grid">

@@ -6,6 +6,7 @@ import {
   type RequiredDocument,
 } from "@/lib/compliance";
 import Link from "next/link";
+import { Stepper } from "./Stepper";
 import {
   Loader2,
   Plus,
@@ -494,18 +495,11 @@ export function ActivityForm({
     );
   return (
     <form onSubmit={submit} noValidate aria-busy={busy}>
-      <ol className="wizard-steps">
-        {steps.map((title, i) => (
-          <li
-            key={title}
-            className={i === step ? "current" : i < step ? "complete" : ""}
-            aria-current={i === step ? "step" : undefined}
-          >
-            <span>{i < step ? <Check size={14} /> : i + 1}</span>
-            <strong>{title}</strong>
-          </li>
-        ))}
-      </ol>
+      <Stepper
+        steps={steps}
+        current={step}
+        onStep={busy ? undefined : (i) => setStep(i)}
+      />
       <div className="wizard-body" key={step}>
         {step === 0 ? (
           <>

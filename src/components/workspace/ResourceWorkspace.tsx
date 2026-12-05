@@ -27,6 +27,7 @@ import {
 import { ActivityForm } from "./ActivityForm";
 
 import { VehicleForm } from "./VehicleForm";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
 import { DOCUMENT_LABELS, type RequiredDocument } from "@/lib/compliance";
 import {
@@ -259,11 +260,13 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             ];
   return (
     <>
-      <div className="page-toolbar">
-        <p>{c.desc}</p>
-        <div className="actions">
+      <PageHeader
+        subtitle={c.desc}
+        actions={
+          <>
           <button
             className="secondary-action"
+            aria-label={"Export " + c.name.toLowerCase()}
             disabled={loading || !filtered.length || !!error}
             onClick={() => {
               exportCsv(kind, titles, filtered.map(row));
@@ -271,16 +274,21 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             }}
           >
             <Download size={15} />
-            Export
+            <span className="action-label">Export</span>
           </button>
           {canAdd && (
-            <button className="primary-action" onClick={() => setOpen(true)}>
+            <button
+              className="primary-action"
+              onClick={() => setOpen(true)}
+              aria-label={"Add " + c.singular}
+            >
               <Plus size={16} />
-              Add {c.singular}
+              <span className="action-label">Add {c.singular}</span>
             </button>
           )}
-        </div>
-      </div>
+          </>
+        }
+      />
       {kind === "compliance" && (
         <div className="coverage-stack">
           <section className="panel">
