@@ -44,3 +44,7 @@ next-env.d.ts
 
 .vercel
 .env*.local
+.local-db/
+.next-dev/
+tailwindcss-*.log
+.uploads/

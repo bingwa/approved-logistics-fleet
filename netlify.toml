@@ -1,6 +1,6 @@
 # netlify.toml
 [build]
-command = "npx prisma generate && prisma migrate deploy && npm run build"
+command = "npx prisma generate && npm run build"
 publish = ".next"
 
 

@@ -1,514 +1,464 @@
-// src/app/(dashboard)/settings/page.tsx
-'use client'
-
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { useSession } from 'next-auth/react'
-import { 
-  Settings, 
-  Moon, 
-  Sun, 
-  Bell, 
-  Mail, 
-  Smartphone, 
-  Shield, 
-  Database, 
-  Globe, 
-  Clock,
-  Save,
-  Loader2
-} from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
-import { toast } from 'sonner'
-
-interface NotificationSettings {
-  email: boolean
-  sms: boolean
-  push: boolean
-  maintenance: boolean
-  compliance: boolean
-  fuel: boolean
-}
-
-interface SystemSettings {
-  autoBackup: boolean
-  dataRetention: string
-  language: string
-  timezone: string
-}
-
-interface AppearanceSettings {
-  theme: 'light' | 'dark' | 'system'
-}
-
-export default function SettingsPage() {
-  const { data: session } = useSession()
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  
-  // Theme state
-  const [appearance, setAppearance] = useState<AppearanceSettings>({
-    theme: 'system'
-  })
-  
-  // Notification settings state
-  const [notifications, setNotifications] = useState<NotificationSettings>({
-    email: true,
-    sms: false,
-    push: true,
-    maintenance: true,
-    compliance: true,
-    fuel: false
-  })
-  
-  // System settings state
-  const [systemSettings, setSystemSettings] = useState<SystemSettings>({
-    autoBackup: true,
-    dataRetention: '12',
-    language: 'en',
-    timezone: 'Africa/Nairobi'
-  })
-
-  // Load settings on component mount
-  useEffect(() => {
-    loadSettings()
-  }, [])
-
-  // Apply theme changes immediately
-  useEffect(() => {
-    applyTheme(appearance.theme)
-  }, [appearance.theme])
-
-  const loadSettings = async () => {
+"use client";
+import { useState } from "react";
+import { useSession } from "next-auth/react";
+import {
+  Settings as SettingsIcon,
+  Globe as GlobeIcon,
+  Bell,
+  Users,
+  Loader2,
+  ShieldCheck,
+  Check,
+} from "lucide-react";
+import {
+  useData,
+  Loading,
+  Failure,
+  Empty,
+  date,
+} from "@/components/workspace/shared";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { toast } from "sonner";
+type Preferences = {
+  push: boolean;
+  maintenance: boolean;
+  compliance: boolean;
+  fuel: boolean;
+};
+type Access = { id: string; name: string; email: string; createdAt: string };
+function AccessRequests() {
+  const { data, error, loading, reload } = useData<{ requests: Access[] }>(
+    "/api/access-requests",
+  );
+  const [selected, setSelected] = useState<Access | null>(null),
+    [role, setRole] = useState("VIEWER"),
+    [busy, setBusy] = useState(false),
+    [saveError, setSaveError] = useState("");
+  async function approve() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setSaveError("");
     try {
-      setIsLoading(true)
-      
-      // Load settings from localStorage (fallback) and API
-      const savedAppearance = localStorage.getItem('appearance-settings')
-      const savedNotifications = localStorage.getItem('notification-settings')
-      const savedSystem = localStorage.getItem('system-settings')
-      
-      if (savedAppearance) {
-        setAppearance(JSON.parse(savedAppearance))
-      }
-      
-      if (savedNotifications) {
-        setNotifications(JSON.parse(savedNotifications))
-      }
-      
-      if (savedSystem) {
-        setSystemSettings(JSON.parse(savedSystem))
-      }
-      
-      // Try to load from database if user is authenticated
-      if (session?.user?.id) {
-        try {
-          const response = await fetch('/api/settings', {
-            cache: 'no-store'
-          })
-          
-          if (response.ok) {
-            const data = await response.json()
-            if (data.settings) {
-              setNotifications(data.settings.notifications || notifications)
-              setSystemSettings(data.settings.system || systemSettings)
-              setAppearance(data.settings.appearance || appearance)
-            }
-          }
-        } catch (error) {
-          console.log('Database settings not available, using local storage')
-        }
-      }
-      
-    } catch (error) {
-      console.error('Error loading settings:', error)
+      const res = await fetch("/api/access-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: selected.id, role }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Could not approve request");
+      setSelected(null);
+      reload();
+      toast.success("Access approved. This person can now sign in.");
+    } catch (e) {
+      setSaveError(
+        e instanceof Error ? e.message : "Unable to connect. Try again.",
+      );
     } finally {
-      setIsLoading(false)
+      setBusy(false);
     }
   }
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <h2>Account requests</h2>
+        <Users size={18} />
+      </div>
+      <p className="muted small" style={{ marginBottom: 20 }}>
+        Approve only people who should have access to this fleet. New accounts
+        stay inactive until you approve them.
+      </p>
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <Failure error={error} retry={reload} />
+      ) : !data?.requests.length ? (
+        <Empty
+          title="You're all caught up"
+          text="New account requests will appear here for your review."
+        />
+      ) : (
+        data.requests.map((r) => (
+          <div className="toggle-row" key={r.id}>
+            <div>
+              <strong>{r.name}</strong>
+              <small>
+                {r.email} · {date(r.createdAt)}
+              </small>
+            </div>
+            <button
+              className="secondary-action"
+              onClick={() => {
+                setSelected(r);
+                setRole("VIEWER");
+                setSaveError("");
+              }}
+            >
+              Review
+            </button>
+          </div>
+        ))
+      )}
+      <Dialog
+        open={!!selected}
+        onOpenChange={(v) => {
+          if (!v && !busy) setSelected(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Approve account access</DialogTitle>
+            <DialogDescription>
+              {selected?.name} · {selected?.email}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="inline-notice">
+            This grants access to the entire fleet workspace. Confirm you
+            recognise this person before continuing.
+          </div>
+          <div className="field">
+            <label htmlFor="access-role">Permission level</label>
+            <select
+              id="access-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              disabled={busy}
+            >
+              <option value="VIEWER">Viewer — view records and reports</option>
+              <option value="DRIVER">
+                Driver — view and add activity records
+              </option>
+              <option value="MANAGER">
+                Manager — manage vehicles and activity
+              </option>
+            </select>
+          </div>
+          {saveError && (
+            <div className="form-feedback error" role="alert">
+              {saveError}
+            </div>
+          )}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+            <button
+              className="secondary-action"
+              disabled={busy}
+              onClick={() => setSelected(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary-action"
+              disabled={busy}
+              onClick={approve}
+            >
+              {busy ? (
+                <Loader2 className="spin" size={15} />
+              ) : (
+                <Check size={15} />
+              )}{" "}
+              {busy ? "Approving…" : "Approve access"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
 
-  const saveSettings = async () => {
+type Appearance = {
+  density: "comfortable" | "compact";
+  reducedMotion: boolean;
+};
+export default function Page() {
+  const { data: session } = useSession();
+  const { data, error, loading, reload } = useData<{
+    settings: { notifications: Preferences; appearance: Appearance };
+  }>("/api/settings");
+  const [editor, setEditor] = useState<"notifications" | "appearance" | null>(
+      null,
+    ),
+    [prefs, setPrefs] = useState<Preferences | null>(null),
+    [appearance, setAppearance] = useState<Appearance>({
+      density: "comfortable",
+      reducedMotion: false,
+    }),
+    [busy, setBusy] = useState(false),
+    [saveError, setSaveError] = useState("");
+  function edit(kind: "notifications" | "appearance") {
+    if (!data) return;
+    setPrefs({ ...data.settings.notifications });
+    setAppearance({ ...data.settings.appearance });
+    setSaveError("");
+    setEditor(kind);
+  }
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setSaveError("");
     try {
-      setIsSaving(true)
-      
-      const settings = {
-        appearance,
-        notifications,
-        system: systemSettings
-      }
-      
-      // Always save to localStorage
-      localStorage.setItem('appearance-settings', JSON.stringify(appearance))
-      localStorage.setItem('notification-settings', JSON.stringify(notifications))
-      localStorage.setItem('system-settings', JSON.stringify(systemSettings))
-      
-      // Try to save to database if user is authenticated
-      if (session?.user?.id) {
-        try {
-          const response = await fetch('/api/settings', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(settings)
-          })
-          
-          if (response.ok) {
-            toast.success('Settings saved to database successfully!')
-          } else {
-            toast.success('Settings saved locally')
-          }
-        } catch (error) {
-          toast.success('Settings saved locally')
-        }
-      } else {
-        toast.success('Settings saved locally')
-      }
-      
-    } catch (error) {
-      console.error('Error saving settings:', error)
-      toast.error('Failed to save settings')
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editor === "notifications"
+            ? { notifications: prefs }
+            : { appearance },
+        ),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      window.dispatchEvent(new Event("mfleet-preferences"));
+      toast.success("Preferences saved");
+      setEditor(null);
+      reload();
+    } catch (e) {
+      setSaveError(
+        e instanceof Error ? e.message : "Connection lost. Try again.",
+      );
     } finally {
-      setIsSaving(false)
+      setBusy(false);
     }
   }
-
-  const applyTheme = (theme: 'light' | 'dark' | 'system') => {
-    const root = document.documentElement
-    
-    if (theme === 'system') {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-      root.classList.toggle('dark', mediaQuery.matches)
-    } else {
-      root.classList.toggle('dark', theme === 'dark')
-    }
-    
-    // Store theme preference
-    localStorage.setItem('theme-preference', theme)
-  }
-
-  const handleThemeChange = (newTheme: 'light' | 'dark' | 'system') => {
-    setAppearance(prev => ({ ...prev, theme: newTheme }))
-  }
-
-  const handleNotificationChange = (key: keyof NotificationSettings, value: boolean) => {
-    setNotifications(prev => ({ ...prev, [key]: value }))
-  }
-
-  const handleSystemChange = (key: keyof SystemSettings, value: string | boolean) => {
-    setSystemSettings(prev => ({ ...prev, [key]: value }))
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex items-center space-x-2">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          <span className="text-foreground">Loading settings...</span>
+  if (loading) return <Loading />;
+  if (error || !data)
+    return <Failure error={error || "Settings unavailable"} retry={reload} />;
+  return (
+    <>
+      <div className="page-toolbar">
+        <div>
+          <h2>Your workspace, your way.</h2>
+          <p>Manage your account, alerts and viewing preferences.</p>
         </div>
       </div>
-    )
-  }
-
-  return (
-    <div className="min-h-screen bg-background">
-      <div className="space-y-6 p-6 max-w-4xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between"
-        >
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Settings</h1>
-            <p className="text-muted-foreground">
-              Manage your application preferences and system settings
-            </p>
+      <div className="settings-cards">
+        <section className="panel">
+          <div className="panel-heading">
+            <h2>Notifications</h2>
+            <Bell size={20} />
           </div>
-          <Button 
-            onClick={saveSettings} 
-            disabled={isSaving}
-            className="bg-primary hover:bg-primary/90"
-          >
-            {isSaving ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4 mr-2" />
-            )}
-            {isSaving ? 'Saving...' : 'Save Settings'}
-          </Button>
-        </motion.div>
-
-        {/* Appearance Settings */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <Card className="bg-card border-border">
-            <CardHeader>
-              <CardTitle className="flex items-center text-foreground">
-                <Settings className="h-5 w-5 mr-2" />
-                Appearance
-              </CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Customize how the application looks and feels
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Theme Toggle */}
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label className="text-foreground font-medium">Dark mode</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Toggle between light and dark themes
-                  </p>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Sun className="h-4 w-4 text-muted-foreground" />
-                  <Switch
-                    checked={appearance.theme === 'dark'}
-                    onCheckedChange={(checked) => 
-                      handleThemeChange(checked ? 'dark' : 'light')
-                    }
-                    className="data-[state=checked]:bg-primary"
-                  />
-                  <Moon className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-
-              <Separator className="bg-border" />
-
-              {/* Language */}
-              <div className="space-y-2">
-                <Label className="text-foreground">Language</Label>
-                <Select
-                  value={systemSettings.language}
-                  onValueChange={(value) => handleSystemChange('language', value)}
-                >
-                  <SelectTrigger className="bg-background border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-background border-border">
-                    <SelectItem value="en" className="text-foreground">English</SelectItem>
-                    <SelectItem value="sw" className="text-foreground">Kiswahili</SelectItem>
-                    <SelectItem value="fr" className="text-foreground">Français</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Timezone */}
-              <div className="space-y-2">
-                <Label className="text-foreground">Timezone</Label>
-                <Select
-                  value={systemSettings.timezone}
-                  onValueChange={(value) => handleSystemChange('timezone', value)}
-                >
-                  <SelectTrigger className="bg-background border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-background border-border">
-                    <SelectItem value="Africa/Nairobi" className="text-foreground">
-                      East Africa Time (EAT)
-                    </SelectItem>
-                    <SelectItem value="UTC" className="text-foreground">UTC</SelectItem>
-                    <SelectItem value="Europe/London" className="text-foreground">London</SelectItem>
-                    <SelectItem value="America/New_York" className="text-foreground">New York</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Notifications Settings */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <Card className="bg-card border-border">
-            <CardHeader>
-              <CardTitle className="flex items-center text-foreground">
-                <Bell className="h-5 w-5 mr-2" />
-                Notifications
-              </CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Configure how you receive alerts and updates
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Email Notifications */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <Mail className="h-4 w-4 text-muted-foreground" />
-                  <div className="space-y-0.5">
-                    <Label className="text-foreground">Email Notifications</Label>
-                    <p className="text-sm text-muted-foreground">Receive alerts via email</p>
-                  </div>
-                </div>
-                <Switch
-                  checked={notifications.email}
-                  onCheckedChange={(checked) => handleNotificationChange('email', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-
-              {/* SMS Notifications */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <Smartphone className="h-4 w-4 text-muted-foreground" />
-                  <div className="space-y-0.5">
-                    <Label className="text-foreground">SMS Notifications</Label>
-                    <p className="text-sm text-muted-foreground">Receive alerts via SMS</p>
-                  </div>
-                </div>
-                <Switch
-                  checked={notifications.sms}
-                  onCheckedChange={(checked) => handleNotificationChange('sms', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-
-              {/* Push Notifications */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <Bell className="h-4 w-4 text-muted-foreground" />
-                  <div className="space-y-0.5">
-                    <Label className="text-foreground">Push Notifications</Label>
-                    <p className="text-sm text-muted-foreground">Receive browser notifications</p>
-                  </div>
-                </div>
-                <Switch
-                  checked={notifications.push}
-                  onCheckedChange={(checked) => handleNotificationChange('push', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-
-              <Separator className="bg-border" />
-              
-              <h4 className="text-sm font-semibold text-foreground">Notification Categories</h4>
-
-              {/* Maintenance Notifications */}
-              <div className="flex items-center justify-between">
-                <Label className="text-foreground">Maintenance Alerts</Label>
-                <Switch
-                  checked={notifications.maintenance}
-                  onCheckedChange={(checked) => handleNotificationChange('maintenance', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-
-              {/* Compliance Notifications */}
-              <div className="flex items-center justify-between">
-                <Label className="text-foreground">Compliance Alerts</Label>
-                <Switch
-                  checked={notifications.compliance}
-                  onCheckedChange={(checked) => handleNotificationChange('compliance', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-
-              {/* Fuel Notifications */}
-              <div className="flex items-center justify-between">
-                <Label className="text-foreground">Fuel Alerts</Label>
-                <Switch
-                  checked={notifications.fuel}
-                  onCheckedChange={(checked) => handleNotificationChange('fuel', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* System Settings */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-        >
-          <Card className="bg-card border-border">
-            <CardHeader>
-              <CardTitle className="flex items-center text-foreground">
-                <Database className="h-5 w-5 mr-2" />
-                System Settings
-              </CardTitle>
-              <CardDescription className="text-muted-foreground">
-                Configure system behavior and data management
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Auto Backup */}
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label className="text-foreground">Automatic Backup</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Automatically backup system data daily
-                  </p>
-                </div>
-                <Switch
-                  checked={systemSettings.autoBackup}
-                  onCheckedChange={(checked) => handleSystemChange('autoBackup', checked)}
-                  className="data-[state=checked]:bg-primary"
-                />
-              </div>
-
-              {/* Data Retention */}
-              <div className="space-y-2">
-                <Label className="text-foreground">Data Retention (months)</Label>
-                <p className="text-sm text-muted-foreground mb-2">
-                  How long to keep historical data before archiving
-                </p>
-                <Select
-                  value={systemSettings.dataRetention}
-                  onValueChange={(value) => handleSystemChange('dataRetention', value)}
-                >
-                  <SelectTrigger className="bg-background border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-background border-border">
-                    <SelectItem value="3" className="text-foreground">3 months</SelectItem>
-                    <SelectItem value="6" className="text-foreground">6 months</SelectItem>
-                    <SelectItem value="12" className="text-foreground">12 months</SelectItem>
-                    <SelectItem value="24" className="text-foreground">24 months</SelectItem>
-                    <SelectItem value="permanent" className="text-foreground">Permanent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Save Button */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.4 }}
-          className="flex justify-end"
-        >
-          <Button 
-            onClick={saveSettings}
-            disabled={isSaving}
-            size="lg"
-            className="bg-primary hover:bg-primary/90"
-          >
-            {isSaving ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4 mr-2" />
-            )}
-            {isSaving ? 'Saving Settings...' : 'Save All Settings'}
-          </Button>
-        </motion.div>
+          <p>
+            Choose the activity you see in your notification inbox. Read and
+            cleared alerts stay that way across visits.
+          </p>
+          <footer>
+            <span className="settings-summary">
+              In-app alerts {data.settings.notifications.push ? "on" : "paused"}
+            </span>
+            <button
+              className="secondary-action"
+              onClick={() => edit("notifications")}
+            >
+              Manage alerts
+            </button>
+          </footer>
+        </section>
+        <section className="panel">
+          <div className="panel-heading">
+            <h2>Display & accessibility</h2>
+            <SettingsIcon />
+          </div>
+          <p>
+            Choose a comfortable or compact layout and reduce interface motion.
+            Preferences follow your account.
+          </p>
+          <footer>
+            <span className="settings-summary">
+              {data.settings.appearance.density === "compact"
+                ? "Compact"
+                : "Comfortable"}{" "}
+              layout
+            </span>
+            <button
+              className="secondary-action"
+              onClick={() => edit("appearance")}
+            >
+              Customize
+            </button>
+          </footer>
+        </section>
+        <section className="panel">
+          <div className="panel-heading">
+            <h2>Account & security</h2>
+            <ShieldCheck size={20} />
+          </div>
+          <p>
+            Update your name and manage your password. Password resets
+            invalidate existing sessions.
+          </p>
+          <footer>
+            <span className="settings-summary">
+              {session?.user.role?.toLowerCase()} access
+            </span>
+            <a className="secondary-action" href="/profile">
+              Manage profile
+            </a>
+          </footer>
+        </section>
+        <section className="panel">
+          <div className="panel-heading">
+            <h2>Regional defaults</h2>
+            <GlobeIcon />
+          </div>
+          <p>
+            Shared defaults keep financial records and dates consistent across
+            your fleet.
+          </p>
+          <dl className="review-grid">
+            <div>
+              <dt>Time zone</dt>
+              <dd>Africa/Nairobi · EAT</dd>
+            </div>
+            <div>
+              <dt>Currency</dt>
+              <dd>Kenyan shilling · KES</dd>
+            </div>
+            <div>
+              <dt>Language</dt>
+              <dd>English</dd>
+            </div>
+            <div>
+              <dt>Date format</dt>
+              <dd>23 Oct 2026</dd>
+            </div>
+          </dl>
+        </section>
       </div>
-    </div>
-  )
+      {session?.user.role === "ADMIN" && (
+        <div style={{ marginTop: 24 }}>
+          <AccessRequests />
+        </div>
+      )}
+      <Dialog
+        open={!!editor}
+        onOpenChange={(v) => {
+          if (!v && !busy) setEditor(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {editor === "notifications"
+                ? "Notification preferences"
+                : "Display & accessibility"}
+            </DialogTitle>
+            <DialogDescription>
+              Changes are saved to your account.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={save}>
+            {editor === "notifications" && prefs ? (
+              <>
+                {(
+                  [
+                    [
+                      "push",
+                      "In-app notifications",
+                      "Show alerts in your workspace inbox.",
+                    ],
+                    [
+                      "maintenance",
+                      "Maintenance",
+                      "Upcoming and overdue service reminders.",
+                    ],
+                    [
+                      "compliance",
+                      "Compliance",
+                      "Document expiry and renewal reminders.",
+                    ],
+                    ["fuel", "Fuel", "Include fuel alerts when available."],
+                  ] as const
+                ).map(([key, title, description]) => (
+                  <div className="toggle-row" key={key}>
+                    <div>
+                      <strong id={"pref-" + key}>{title}</strong>
+                      <small>{description}</small>
+                    </div>
+                    <Switch
+                      aria-labelledby={"pref-" + key}
+                      checked={prefs[key]}
+                      disabled={busy || (key !== "push" && !prefs.push)}
+                      onCheckedChange={(value) =>
+                        setPrefs({ ...prefs, [key]: value })
+                      }
+                    />
+                  </div>
+                ))}
+                <p className="inline-notice">
+                  Email and SMS alert delivery are not enabled for this
+                  workspace.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="field">
+                  <label htmlFor="density">Content density</label>
+                  <select
+                    id="density"
+                    value={appearance.density}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setAppearance({
+                        ...appearance,
+                        density: e.target.value as Appearance["density"],
+                      })
+                    }
+                  >
+                    <option value="comfortable">
+                      Comfortable — more breathing room
+                    </option>
+                    <option value="compact">
+                      Compact — more records on screen
+                    </option>
+                  </select>
+                </div>
+                <div className="toggle-row">
+                  <div>
+                    <strong id="motion-label">Reduce motion</strong>
+                    <small>Minimize animations and smooth scrolling.</small>
+                  </div>
+                  <Switch
+                    aria-labelledby="motion-label"
+                    checked={appearance.reducedMotion}
+                    disabled={busy}
+                    onCheckedChange={(v) =>
+                      setAppearance({ ...appearance, reducedMotion: v })
+                    }
+                  />
+                </div>
+                <p className="inline-notice">
+                  Your device’s reduced-motion preference is also respected.
+                </p>
+              </>
+            )}
+            {saveError && (
+              <div role="alert" className="form-feedback error">
+                {saveError}
+              </div>
+            )}
+            <div className="wizard-footer">
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={busy}
+                onClick={() => setEditor(null)}
+              >
+                Cancel
+              </button>
+              <button className="primary-action" disabled={busy}>
+                {busy && <Loader2 size={16} className="spin" />}
+                {busy ? "Saving…" : "Save preferences"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }

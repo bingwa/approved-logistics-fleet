@@ -1,33 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-
-export async function POST(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const notificationId = params.id
-
-    // In a real app, you'd update the notification in your database
-    // For now, we'll just return success
-    console.log(`Marking notification ${notificationId} as read for user ${session.user.id}`)
-    
-    return NextResponse.json({
-      success: true,
-      message: 'Notification marked as read'
-    })
-
-  } catch (error) {
-    console.error('Error marking notification as read:', error)
-    return NextResponse.json({
-      success: false,
-      error: 'Failed to mark notification as read'
-    }, { status: 500 })
-  }
+import { getAppSession } from '@/lib/session'
+import prisma from '@/lib/prisma'
+export async function POST(_request:NextRequest,{params}:{params:Promise<{id:string}>}){
+ try{const session=await getAppSession();if(!session)return NextResponse.json({error:'Unauthorized'},{status:401})
+ const {id}=await params;const result=await prisma.notification.updateMany({where:{id,userId:session.user.id},data:{isRead:true}})
+ return NextResponse.json({success:!!result.count},{status:result.count?200:404})
+ }catch{return NextResponse.json({error:'Could not mark notification as read'},{status:503})}
 }
+

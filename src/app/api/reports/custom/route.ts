@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
+import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
-import { authOptions } from '@/lib/auth'
 
 // Helper function for formatting
 function formatKSH(amount: number): string {
@@ -22,7 +21,7 @@ const COLUMN_MAPPINGS = {
     'Description': 'description',
     'Labor Cost': 'laborCost',
     'Vendor': 'vendorName',
-    'Technician': 'technicianName', 
+    'Technician': 'technicianName',
     'Status': 'status',
     'Mileage': 'mileageAtService',
     'Spare Parts Used': 'spareParts.names',
@@ -81,7 +80,7 @@ function processSparePartsData(spareParts: any[]): any {
 function mapDataToSelectedColumns(data: any[], fieldType: string, selectedColumns: string[]) {
   if (!selectedColumns || selectedColumns.length === 0) return data
 
-  const mappings = COLUMN_MAPPINGS[fieldType as keyof typeof COLUMN_MAPPINGS] || {}
+  const mappings: Record<string, string> = COLUMN_MAPPINGS[fieldType as keyof typeof COLUMN_MAPPINGS] || {}
 
   return data.map(record => {
     const mappedRecord: any = {}
@@ -118,37 +117,15 @@ function mapDataToSelectedColumns(data: any[], fieldType: string, selectedColumn
 
 export async function POST(request: NextRequest) {
   console.log('🔧 [API] Custom reports API called')
-  
+
   try {
-    const session = await getServerSession(authOptions)
+    const session = await getAppSession()
     if (!session?.user?.id) {
       console.log('🔧 [API] No session found')
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     console.log('🔧 [API] Session valid for user:', session.user.id)
-
-    // Ensure user exists
-    let user = await prisma.user.findUnique({ where: { id: session.user.id } })
-    if (!user) {
-      const existingUserByEmail = await prisma.user.findUnique({
-        where: { email: session.user.email || '' }
-      })
-      if (existingUserByEmail) {
-        user = await prisma.user.update({
-          where: { email: session.user.email || '' },
-          data: { id: session.user.id }
-        })
-      } else {
-        user = await prisma.user.create({
-          data: {
-            id: session.user.id,
-            email: session.user.email || '',
-            name: session.user.name || '',
-          }
-        })
-      }
-    }
 
     const body = await request.json()
     const {
@@ -288,13 +265,13 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('🔧 [API] ERROR generating custom report:', error)
-    console.error('🔧 [API] Error stack:', error.stack)
-    
+    console.error('🔧 [API] Error stack:', (error instanceof Error ? error.stack : undefined))
+
     return NextResponse.json(
-      { 
+      {
         error: 'Failed to generate report. Please try again.',
-        details: error.message,
-        stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+        details: (error instanceof Error ? error.message : 'Unknown error'),
+        stack: process.env.NODE_ENV === 'development' ? (error instanceof Error ? error.stack : undefined) : undefined
       },
       { status: 500 }
     )

@@ -1,0 +1,555 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
+
+import { useSession } from "next-auth/react";
+import {
+  Plus,
+  Download,
+  Search,
+  Truck,
+  ArrowUpRight,
+  FileText,
+  Check,
+  Fuel,
+  Wrench,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { ActivityForm } from "./ActivityForm";
+
+import { VehicleForm } from "./VehicleForm";
+import {
+  useData,
+  Loading,
+  Failure,
+  Empty,
+  Status,
+  money,
+  number,
+  date,
+  label,
+  exportCsv,
+  type RecordRow,
+} from "./shared";
+import { toast } from "sonner";
+export type Kind = "vehicles" | "fuel" | "maintenance" | "compliance";
+const config = {
+  vehicles: {
+    endpoint: "trucks",
+    key: "trucks",
+    name: "Vehicles",
+    singular: "vehicle",
+    desc: "A clear view of every active vehicle.",
+    icon: Truck,
+  },
+  fuel: {
+    endpoint: "fuel",
+    key: "fuelRecords",
+    name: "Fuel records",
+    singular: "fuel record",
+    desc: "Every fill-up, with the details that matter.",
+    icon: Fuel,
+  },
+  maintenance: {
+    endpoint: "maintenance",
+    key: "maintenanceRecords",
+    name: "Maintenance",
+    singular: "service record",
+    desc: "Keep your fleet moving, one service at a time.",
+    icon: Wrench,
+  },
+  compliance: {
+    endpoint: "compliance",
+    key: "data",
+    name: "Compliance",
+    singular: "document",
+    desc: "Stay ahead of renewals and keep your fleet covered.",
+    icon: ShieldCheck,
+  },
+};
+export function ResourceWorkspace({ kind }: { kind: Kind }) {
+  const params = useSearchParams();
+  const detailsRef = useRef<HTMLElement>(null);
+  const c = config[kind],
+    { data, error, loading, reload } = useData<Record<string, RecordRow[]>>(
+      "/api/" + c.endpoint,
+    );
+  const [query, setQuery] = useState(""),
+    [filter, setFilter] = useState("all"),
+    [selected, setSelected] = useState<string | null>(params.get("record")),
+    [open, setOpen] = useState(params.get("new") === "1"),
+    [saving, setSaving] = useState(false);
+  useEffect(() => {
+    const id = params.get("record");
+    if (params.get("new") === "1") setOpen(true);
+    if (id) {
+      setSelected(id);
+      setQuery("");
+      setFilter("all");
+    }
+  }, [params]);
+  useEffect(() => {
+    if (params.get("record") && !loading)
+      detailsRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+  }, [params, loading]);
+  const { data: session } = useSession();
+  const canAdd =
+    kind === "vehicles"
+      ? ["ADMIN", "MANAGER"].includes(session?.user.role || "")
+      : !!session && session.user.role !== "VIEWER";
+  const records = data?.[c.key] || [];
+  const state = (r: RecordRow) =>
+    kind === "fuel"
+      ? r.fullTank
+        ? "FULL"
+        : "PARTIAL"
+      : kind === "maintenance"
+        ? r.maintenanceCategory || r.serviceType || "SERVICE"
+        : r.status || "ACTIVE";
+  const options = [...new Set(records.map(state))];
+  const filtered = records.filter(
+    (r) =>
+      (filter === "all" || state(r) === filter) &&
+      [
+        r.registration,
+        r.truck?.registration,
+        r.make,
+        r.model,
+        r.fuelStation,
+        r.driverName,
+        r.attendantName,
+        r.route,
+        r.description,
+        r.vendorName,
+        r.documentType,
+        r.certificateNumber,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
+  const chosen = selected
+    ? filtered.find((r) => r.id === selected)
+    : filtered[0];
+  const total = records.reduce(
+    (n, r) => n + Number(r.totalCost ?? r.cost ?? 0),
+    0,
+  );
+  const titles =
+    kind === "vehicles"
+      ? ["Vehicle", "Year", "Odometer", "Status"]
+      : kind === "fuel"
+        ? ["Vehicle / station", "Date", "Volume", "Total"]
+        : kind === "maintenance"
+          ? ["Vehicle / service", "Date", "Category", "Total"]
+          : ["Vehicle / document", "Expires", "Status", "Cost"];
+  function row(r: RecordRow) {
+    return kind === "vehicles"
+      ? [
+          r.registration,
+          r.year,
+          number(r.currentMileage) + " km",
+          label(r.status),
+        ]
+      : kind === "fuel"
+        ? [
+            r.truck?.registration,
+            date(r.date),
+            number(r.liters) + " L",
+            money(r.totalCost),
+          ]
+        : kind === "maintenance"
+          ? [
+              r.truck?.registration,
+              date(r.serviceDate),
+              label(r.maintenanceCategory),
+              money(r.totalCost),
+            ]
+          : [
+              r.truck?.registration,
+              date(r.expiryDate),
+              label(r.status),
+              money(r.cost),
+            ];
+  }
+  function success() {
+    setOpen(false);
+    reload();
+    toast.success(kind === "vehicles" ? "Vehicle added" : "Record saved");
+  }
+  const fields: [string, unknown][] = !chosen
+    ? []
+    : kind === "vehicles"
+      ? [
+          ["Registration", chosen.registration],
+          ["Make & model", [chosen.make, chosen.model].join(" ")],
+          ["Year", chosen.year],
+          ["Odometer", number(chosen.currentMileage) + " km"],
+        ]
+      : kind === "fuel"
+        ? [
+            ["Filled on", date(chosen.date)],
+            ["Volume", number(chosen.liters) + " L"],
+            ["Price / litre", money(chosen.costPerLiter)],
+            ["Route", chosen.route],
+            ["Attendant", chosen.attendantName],
+            ["Fill type", chosen.fullTank ? "Full tank" : "Partial fill"],
+            [
+              "Efficiency",
+              chosen.efficiencyKmpl
+                ? number(chosen.efficiencyKmpl) + " km/L"
+                : "Awaiting full-to-full data",
+            ],
+          ]
+        : kind === "maintenance"
+          ? [
+              ["Service date", date(chosen.serviceDate)],
+              ["Service", label(chosen.serviceType)],
+              ["Vendor", chosen.vendorName],
+              ["Labour", money(chosen.laborCost)],
+              ["Parts", money(chosen.partsCost)],
+            ]
+          : [
+              ["Document", label(chosen.documentType)],
+              ["Certificate", chosen.certificateNumber],
+              ["Issued", date(chosen.issueDate)],
+              ["Expires", date(chosen.expiryDate)],
+              ["Authority", chosen.issuingAuthority],
+            ];
+  return (
+    <>
+      <div className="page-toolbar">
+        <p>{c.desc}</p>
+        <div className="actions">
+          <button
+            className="secondary-action"
+            disabled={loading || !filtered.length || !!error}
+            onClick={() => {
+              exportCsv(kind, titles, filtered.map(row));
+              toast.success("Export downloaded");
+            }}
+          >
+            <Download size={15} />
+            Export
+          </button>
+          {canAdd && (
+            <button className="primary-action" onClick={() => setOpen(true)}>
+              <Plus size={16} />
+              Add {c.singular}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="content-grid">
+        <div className="content-main">
+          <section className="panel">
+            <div className="metric-hero">
+              <div>
+                <p className="muted small">
+                  {kind === "vehicles"
+                    ? "Active fleet"
+                    : "Total recorded spend"}
+                </p>
+                <div className="amount">
+                  {loading || error
+                    ? "—"
+                    : kind === "vehicles"
+                      ? number(records.length)
+                      : money(total)}
+                </div>
+                <p className="caption">
+                  {kind === "vehicles"
+                    ? "Vehicles available for daily operations"
+                    : records.length + " records · all recorded dates"}
+                </p>
+              </div>
+              <div className="hero-icon">
+                <c.icon size={27} />
+              </div>
+            </div>
+            {kind === "compliance" && (
+              <div className="metric-row">
+                {["VALID", "EXPIRING", "EXPIRED"].map((s) => (
+                  <div className="metric-tile" key={s}>
+                    <strong>
+                      {loading || error
+                        ? "—"
+                        : records.filter((r) => r.status === s).length}
+                    </strong>
+                    <small>{label(s)}</small>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>{c.name}</h2>
+              <span className="status">{records.length} on file</span>
+            </div>
+            <div className="record-filters">
+              <label className="search-box">
+                <Search size={16} />
+                <span className="sr-only">Search {c.name}</span>
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search vehicle or details…"
+                />
+              </label>
+              <select
+                className="filter-select"
+                aria-label="Filter records"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="all">
+                  All {kind === "vehicles" ? "vehicles" : "records"}
+                </option>
+                {options.map((o) => (
+                  <option key={o} value={o}>
+                    {label(o)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {loading ? (
+              <Loading />
+            ) : error ? (
+              <Failure error={error} retry={reload} />
+            ) : !filtered.length ? (
+              <Empty
+                title={
+                  records.length
+                    ? "No matching records"
+                    : "Your first " + c.singular + " starts here"
+                }
+                text={
+                  records.length
+                    ? "Try another search or clear your filters."
+                    : "Add a " +
+                      c.singular +
+                      " to build a reliable history for your fleet."
+                }
+              >
+                {records.length > 0 && (
+                  <button
+                    className="secondary-action"
+                    onClick={() => {
+                      setQuery("");
+                      setFilter("all");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </Empty>
+            ) : (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {titles.map((t) => (
+                        <th key={t} scope="col">
+                          {t}
+                        </th>
+                      ))}
+                      <th>
+                        <span className="sr-only">Details</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={chosen?.id === r.id ? "selected" : ""}
+                        onClick={() => setSelected(r.id)}
+                      >
+                        {row(r).map((v, i) => (
+                          <td key={i}>
+                            {i === 0 ? (
+                              <>
+                                <strong>{v}</strong>
+                                <small>
+                                  {kind === "vehicles"
+                                    ? [r.make, r.model].join(" ")
+                                    : kind === "fuel"
+                                      ? r.attendantName
+                                      : kind === "maintenance"
+                                        ? r.description
+                                        : label(r.documentType)}
+                                </small>
+                              </>
+                            ) : (kind === "vehicles" && i === 3) ||
+                              (kind === "compliance" && i === 2) ? (
+                              <Status value={state(r)} />
+                            ) : (
+                              v
+                            )}
+                          </td>
+                        ))}
+                        <td>
+                          <button
+                            className="icon-action"
+                            style={{ width: 30, height: 30 }}
+                            aria-label={
+                              "View details for " +
+                              (r.registration || r.truck?.registration) +
+                              " " +
+                              date(r.date || r.serviceDate || r.expiryDate)
+                            }
+                            aria-pressed={chosen?.id === r.id}
+                            onClick={() => setSelected(r.id)}
+                          >
+                            <ArrowUpRight size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="table-footer">
+              <span>
+                {filtered.length} of {records.length} records
+              </span>
+              <span>Select a row to view details</span>
+            </div>
+          </section>
+        </div>
+        <aside
+          className="content-rail"
+          ref={detailsRef}
+          tabIndex={-1}
+          aria-label="Selected record details"
+          aria-live="polite"
+        >
+          <div className="rail-label">
+            Record details <small>{chosen ? "Selected" : "No selection"}</small>
+          </div>
+          <section className="panel">
+            {chosen && !loading && !error ? (
+              <>
+                <div className="panel-heading">
+                  <span className="detail-icon">
+                    <c.icon size={18} />
+                  </span>
+                  <Status value={state(chosen)} />
+                </div>
+                <h2 className="detail-title">
+                  {chosen.registration || chosen.truck?.registration}
+                </h2>
+                <dl className="details-grid">
+                  {fields.map(([title, value]) => (
+                    <div key={title}>
+                      <dt>{title}</dt>
+                      <dd>{String(value ?? "Not recorded")}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {(chosen.notes || chosen.description) && (
+                  <>
+                    <hr className="section-rule" />
+                    <p className="muted small">Notes</p>
+                    <p
+                      className="small"
+                      style={{
+                        marginTop: 8,
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {chosen.notes || chosen.description}
+                    </p>
+                  </>
+                )}
+                <hr className="section-rule" />
+                {(chosen.documentUrl || chosen.receiptUrl) && (
+                  <a
+                    className="secondary-action"
+                    style={{ marginBottom: 18 }}
+                    href={chosen.documentUrl || chosen.receiptUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Download size={14} />
+                    Open attachment
+                  </a>
+                )}
+                <div className="detail-item">
+                  <span className="detail-icon">
+                    <Check size={16} />
+                  </span>
+                  <div>
+                    <strong>Saved to fleet history</strong>
+                    <small>
+                      {kind === "vehicles"
+                        ? "Ready for fuel and service records"
+                        : "Included in your reports and exports"}
+                    </small>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <Empty
+                title={selected ? "Record unavailable" : "Details at a glance"}
+                text={
+                  selected
+                    ? "This record is missing or hidden by your filters. Choose another record or clear the filters."
+                    : "Choose a record to see its full details here."
+                }
+              />
+            )}
+          </section>
+          <p className="rail-note">
+            <FileText size={13} style={{ display: "inline", marginRight: 5 }} />
+            {kind === "fuel"
+              ? "Fuel efficiency is calculated only between full tanks, including partial fills along the way."
+              : kind === "compliance"
+                ? "Expiry status is calculated daily using Nairobi time. Documents expiring within 30 days need attention."
+                : "Keep records complete so everyone has the same picture of your fleet."}
+          </p>
+        </aside>
+      </div>
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          if (!saving) setOpen(value);
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Add {c.singular}</DialogTitle>
+            <DialogDescription>
+              {kind === "vehicles"
+                ? "Start with the vehicle and its current odometer."
+                : "Capture the details once. Keep a reliable fleet history."}
+            </DialogDescription>
+          </DialogHeader>
+          {kind === "vehicles" ? (
+            <VehicleForm onSuccess={success} onBusyChange={setSaving} />
+          ) : (
+            <ActivityForm
+              kind={kind}
+              onSuccess={success}
+              onBusyChange={setSaving}
+              initialVehicle={chosen?.truck?.id}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

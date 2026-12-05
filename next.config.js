@@ -1,14 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // NEW: move to root, not experimental
-  serverExternalPackages: [
-    '@prisma/client',
-    'puppeteer-core',
-    '@sparticuz/chromium'
-  ],
-
-  // keep your existing webpack externals if you added them,
-  // or remove them if not required after this change
+  devIndicators: false,
+  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
+  serverExternalPackages: ['@prisma/client'],
 
   images: {
     remotePatterns: [
@@ -16,7 +10,6 @@ const nextConfig = {
     ],
   },
   eslint: { ignoreDuringBuilds: true },
-  typescript: { ignoreBuildErrors: true },
   compress: true,
   poweredByHeader: false,
   generateEtags: true,
@@ -34,3 +27,4 @@ const nextConfig = {
   },
 }
 module.exports = nextConfig
+
