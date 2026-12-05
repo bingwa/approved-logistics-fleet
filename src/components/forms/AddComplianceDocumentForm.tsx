@@ -164,7 +164,7 @@ export default function AddComplianceDocumentForm() {
           documentUrl = await uploadDocument(formData.documentFile)
           setUploadProgress(50)
         } catch (uploadError) {
-          throw new Error(`File upload failed: ${uploadError.message}`)
+          throw new Error(`File upload failed: ${(uploadError instanceof Error ? uploadError.message : 'Upload failed')}`)
         }
       }
   
@@ -367,7 +367,7 @@ export default function AddComplianceDocumentForm() {
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"
-                    selected={formData.issueDate}
+                    selected={formData.issueDate ?? undefined}
                     onSelect={(date) => handleInputChange('issueDate', date)}
                     initialFocus
                   />
@@ -399,7 +399,7 @@ export default function AddComplianceDocumentForm() {
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"
-                    selected={formData.expiryDate}
+                    selected={formData.expiryDate ?? undefined}
                     onSelect={(date) => handleInputChange('expiryDate', date)}
                     initialFocus
                   />

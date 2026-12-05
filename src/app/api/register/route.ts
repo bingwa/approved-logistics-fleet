@@ -1,14 +1,13 @@
 // src/app/api/auth/register/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
+import { getAppSession } from '@/lib/session'
 import bcrypt from 'bcryptjs'
 import prisma from '@/lib/prisma'
-import { authOptions } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    
+    const session = await getAppSession()
+
     // Only admins can create users
     if (!session || session.user?.role !== 'ADMIN') {
       return NextResponse.json(

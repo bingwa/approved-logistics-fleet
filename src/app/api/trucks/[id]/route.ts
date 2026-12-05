@@ -1,14 +1,19 @@
 // src/app/api/trucks/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { getAppSession } from '@/lib/session'
+import { truckUpdateSchema } from '@/lib/truck-validation'
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getAppSession()
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const { id } = await params
     const truck = await prisma.truck.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         fuelRecords: {
           orderBy: { date: 'desc' },
@@ -46,14 +51,23 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const body = await request.json()
-    
+    const session = await getAppSession()
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!['ADMIN', 'MANAGER'].includes(session.user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    const { id } = await params
+    const parsed = truckUpdateSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid vehicle data' }, { status: 400 })
+    }
+
     const truck = await prisma.truck.update({
-      where: { id: params.id },
-      data: body,
+      where: { id },
+      data: parsed.data,
     })
 
     return NextResponse.json({ truck })

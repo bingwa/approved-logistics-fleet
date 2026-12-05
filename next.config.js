@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false,
+  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
   // NEW: move to root, not experimental
   serverExternalPackages: [
     '@prisma/client',
@@ -16,7 +18,6 @@ const nextConfig = {
     ],
   },
   eslint: { ignoreDuringBuilds: true },
-  typescript: { ignoreBuildErrors: true },
   compress: true,
   poweredByHeader: false,
   generateEtags: true,
@@ -34,3 +35,4 @@ const nextConfig = {
   },
 }
 module.exports = nextConfig
+

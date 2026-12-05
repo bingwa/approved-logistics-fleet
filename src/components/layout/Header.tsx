@@ -93,7 +93,7 @@ export function Header({ onMenuClick, isMobile = false, sidebarCollapsed = false
               <Avatar className="h-8 w-8">
                 <AvatarImage src={user?.image || ''} alt={userName} />
                 <AvatarFallback>
-                  {userName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                  {userName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                 </AvatarFallback>
               </Avatar>
             </Button>

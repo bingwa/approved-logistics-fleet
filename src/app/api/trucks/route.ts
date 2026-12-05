@@ -1,21 +1,20 @@
 // src/app/api/trucks/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth/next'
-import { authOptions } from '@/lib/auth'
+import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
+import { truckCreateSchema } from '@/lib/truck-validation'
 
 export async function GET() {
   try {
     console.log('🚛 GET /api/trucks called')
-    
-    // Remove auth check temporarily to debug
-    // const session = await getServerSession(authOptions)
-    // if (!session) {
-    //   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    // }
+
+    const session = await getAppSession()
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
 
     console.log('📊 Fetching trucks from database...')
-    
+
     const trucks = await prisma.truck.findMany({
       where: {
         status: 'ACTIVE'
@@ -33,20 +32,18 @@ export async function GET() {
     })
 
     console.log(`✅ Found ${trucks.length} active trucks`)
-    console.log('First truck:', trucks[0])
-    
+
     // Return proper structure
-    return NextResponse.json({ 
+    return NextResponse.json({
       trucks: trucks,
-      count: trucks.length 
+      count: trucks.length
     })
-    
+
   } catch (error) {
     console.error('❌ Error in /api/trucks:', error)
     return NextResponse.json(
-      { 
-        error: 'Failed to fetch trucks',
-        details: error instanceof Error ? error.message : 'Unknown error'
+      {
+        error: 'Failed to fetch trucks'
       },
       { status: 500 }
     )
@@ -55,22 +52,23 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    
+    const session = await getAppSession()
+
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    if (!['ADMIN', 'MANAGER'].includes(session.user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
 
-    const body = await request.json()
-    const { registration, make, model, year, currentMileage } = body
+    const parsed = truckCreateSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid vehicle data' }, { status: 400 })
+    }
 
     const truck = await prisma.truck.create({
       data: {
-        registration,
-        make,
-        model,
-        year: parseInt(year),
-        currentMileage: parseInt(currentMileage),
+        ...parsed.data,
         status: 'ACTIVE'
       },
     })

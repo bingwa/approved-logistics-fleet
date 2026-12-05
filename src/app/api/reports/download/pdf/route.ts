@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { getAppSession } from '@/lib/session'
 import { formatKSH } from '@/lib/utils'
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
+    const session = await getAppSession()
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const { report, selectedColumns } = await request.json()
-    
+
     if (!report) {
       return NextResponse.json({ error: 'No report data provided' }, { status: 400 })
     }
@@ -29,7 +28,7 @@ export async function POST(request: NextRequest) {
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
             font-family: 'Arial', sans-serif;
             background: white;
@@ -37,13 +36,13 @@ export async function POST(request: NextRequest) {
             line-height: 1.5;
             font-size: 11px;
         }
-        
+
         .container {
             width: 100%;
             max-width: none;
             padding: 20px;
         }
-        
+
         /* MINIMAL HEADER - No fancy graphics */
         .header {
             border-bottom: 2px solid #333;
@@ -51,21 +50,21 @@ export async function POST(request: NextRequest) {
             margin-bottom: 30px;
             text-align: center;
         }
-        
+
         .header h1 {
             font-size: 24px;
             font-weight: bold;
             margin-bottom: 5px;
             color: #333;
         }
-        
+
         .header h2 {
             font-size: 16px;
             font-weight: normal;
             margin-bottom: 15px;
             color: #666;
         }
-        
+
         .header-meta {
             font-size: 10px;
             color: #666;
@@ -73,13 +72,13 @@ export async function POST(request: NextRequest) {
             justify-content: space-between;
             margin-top: 15px;
         }
-        
+
         /* MINIMAL SECTIONS */
         .section {
             margin-bottom: 30px;
             page-break-inside: avoid;
         }
-        
+
         .section-title {
             font-size: 14px;
             font-weight: bold;
@@ -88,7 +87,7 @@ export async function POST(request: NextRequest) {
             padding-bottom: 5px;
             border-bottom: 1px solid #ddd;
         }
-        
+
         /* SIMPLE STATS - No colors or graphics */
         .stats-row {
             display: flex;
@@ -97,25 +96,25 @@ export async function POST(request: NextRequest) {
             padding: 15px;
             border: 1px solid #ddd;
         }
-        
+
         .stat-item {
             text-align: center;
             flex: 1;
         }
-        
+
         .stat-value {
             font-size: 16px;
             font-weight: bold;
             color: #333;
             margin-bottom: 3px;
         }
-        
+
         .stat-label {
             font-size: 9px;
             color: #666;
             text-transform: uppercase;
         }
-        
+
         /* CLEAN DATA TABLES - Minimal design */
         .data-table {
             width: 100%;
@@ -124,11 +123,11 @@ export async function POST(request: NextRequest) {
             margin: 15px 0;
             border: 1px solid #333;
         }
-        
+
         .data-table thead {
             background: #f5f5f5;
         }
-        
+
         .data-table th {
             padding: 8px 6px;
             text-align: left;
@@ -137,45 +136,45 @@ export async function POST(request: NextRequest) {
             border-bottom: 1px solid #333;
             border-right: 1px solid #ddd;
         }
-        
+
         .data-table tbody tr {
             border-bottom: 1px solid #ddd;
         }
-        
+
         .data-table tbody tr:nth-child(even) {
             background: #fafafa;
         }
-        
+
         .data-table td {
             padding: 6px;
             border-right: 1px solid #ddd;
             vertical-align: top;
             word-wrap: break-word;
         }
-        
+
         /* COMPLIANCE FOCUS - Minimal highlighting */
         .compliance-section .data-table th {
             background: #f0f0f0;
         }
-        
+
         .compliance-urgent {
             background: #ffebee !important;
         }
-        
+
         .compliance-expiring {
             background: #fff3e0 !important;
         }
-        
+
         /* SPARE PARTS FOCUS - Subtle highlighting */
         .spares-section .data-table th {
             background: #f5f5f5;
         }
-        
+
         .spares-cell {
             background: #fafafa !important;
             font-weight: 500;
         }
-        
+
         /* MINIMAL FOOTER */
         .footer {
             border-top: 1px solid #333;
@@ -185,38 +184,38 @@ export async function POST(request: NextRequest) {
             color: #666;
             margin-top: 30px;
         }
-        
+
         .report-info {
             margin-top: 10px;
             font-family: monospace;
             font-size: 9px;
         }
-        
+
         /* PRINT OPTIMIZATIONS */
         @media print {
             body {
                 font-size: 9px;
                 margin: 0;
             }
-            
+
             .container {
                 padding: 10px;
             }
-            
+
             .section {
                 page-break-inside: avoid;
             }
-            
+
             .data-table {
                 font-size: 8px;
             }
-            
+
             .data-table th,
             .data-table td {
                 padding: 4px 3px;
             }
         }
-        
+
         @page {
             margin: 15mm;
             size: A4;
@@ -236,7 +235,7 @@ export async function POST(request: NextRequest) {
         <div class="header">
             <h1>FLEETMANAGER</h1>
             <h2>Fleet Management Report</h2>
-            
+
             <div class="header-meta">
                 <span><strong>Generated:</strong> ${new Date(report.metadata.generatedAt).toLocaleDateString()}</span>
                 <span><strong>Type:</strong> ${report.metadata.reportType || 'Custom'}</span>
@@ -295,24 +294,24 @@ export async function POST(request: NextRequest) {
         <!-- DATA TABLES - CLEAN AND MINIMAL -->
         ${Object.keys(selectedColumns || {}).map(fieldType => {
           if (!selectedColumns[fieldType]?.length || !report.data[fieldType]?.length) return '';
-          
-          const fieldTitles = {
+
+          const fieldTitles: Record<string, string> = {
             maintenance: 'Maintenance Records',
-            fuel: 'Fuel Records', 
+            fuel: 'Fuel Records',
             compliance: 'Compliance Documents',
             analytics: 'Analytics Data',
             spares: 'Spare Parts Details'
           };
-          
+
           const isCompliance = fieldType === 'compliance';
-          const isSpares = fieldType === 'spares' || 
-            selectedColumns[fieldType].some((col: string) => 
+          const isSpares = fieldType === 'spares' ||
+            selectedColumns[fieldType].some((col: string) =>
               col.toLowerCase().includes('spare') || col.toLowerCase().includes('parts'));
-          
+
           return `
           <div class="section ${isCompliance ? 'compliance-section' : ''} ${isSpares ? 'spares-section' : ''}">
               <div class="section-title">${fieldTitles[fieldType] || fieldType} (${report.data[fieldType].length} records)</div>
-              
+
               <table class="data-table">
                   <thead>
                       <tr>
@@ -330,12 +329,12 @@ export async function POST(request: NextRequest) {
                             rowClass = 'compliance-expiring';
                           }
                         }
-                        
+
                         return `
                         <tr class="${rowClass}">
                             ${selectedColumns[fieldType].map((col: string) => {
                               let value = record[col] || 'N/A';
-                              
+
                               // Format data
                               if (col.toLowerCase().includes('date') && value !== 'N/A') {
                                 try {
@@ -346,11 +345,11 @@ export async function POST(request: NextRequest) {
                                   });
                                 } catch (e) {}
                               }
-                              
+
                               if (col.toLowerCase().includes('cost') && typeof value === 'number') {
                                 value = formatKSH(value);
                               }
-                              
+
                               if (col.toLowerCase().includes('quantity') && typeof value === 'number') {
                                 value = value.toLocaleString() + ' units';
                               }
@@ -358,18 +357,18 @@ export async function POST(request: NextRequest) {
                               if (col.toLowerCase().includes('price') && typeof value === 'number') {
                                 value = formatKSH(value);
                               }
-                              
+
                               // Highlight spare parts cells
-                              const isSparesCol = col.toLowerCase().includes('spare') || 
+                              const isSparesCol = col.toLowerCase().includes('spare') ||
                                                 col.toLowerCase().includes('parts') ||
                                                 col.toLowerCase().includes('quantity') ||
                                                 col.toLowerCase().includes('destination') ||
                                                 col.toLowerCase().includes('supplier');
-                              
+
                               if (typeof value === 'string' && value.length > 40) {
                                 value = value.substring(0, 40) + '...';
                               }
-                              
+
                               return `<td class="${isSparesCol ? 'spares-cell' : ''}">${value}</td>`;
                             }).join('')}
                         </tr>
@@ -392,12 +391,12 @@ export async function POST(request: NextRequest) {
         <div class="footer">
             <div><strong>Fleet Management System Report</strong></div>
             <div>Professional fleet analysis and compliance tracking</div>
-            
+
             <div class="report-info">
-                Report ID: ${Math.random().toString(36).substr(2, 9).toUpperCase()} | 
+                Report ID: ${Math.random().toString(36).substr(2, 9).toUpperCase()} |
                 Generated: ${new Date().toISOString().substring(0, 19)}Z
             </div>
-            
+
             <div style="margin-top: 10px; font-size: 9px;">
                 © ${new Date().getFullYear()} Fleet Manager System. All rights reserved.
             </div>

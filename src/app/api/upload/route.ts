@@ -1,85 +1,21 @@
-// src/app/api/upload/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { writeFile, mkdir } from 'fs/promises'
-import path from 'path'
-
-export async function POST(request: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const formData = await request.formData()
-    const file = formData.get('file') as File
-    const type = formData.get('type') as string || 'general'
-
-    if (!file) {
-      return NextResponse.json({ error: 'No file provided' }, { status: 400 })
-    }
-
-    // Validate file type
-    const allowedTypes = [
-      'application/pdf',
-      'image/jpeg',
-      'image/jpg',
-      'image/png',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-    ]
-
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        { error: 'Invalid file type. Only PDF, Word documents, and images are allowed.' },
-        { status: 400 }
-      )
-    }
-
-    // Validate file size (10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: 'File too large. Maximum size is 10MB.' },
-        { status: 400 }
-      )
-    }
-
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-
-    // Create unique filename
-    const timestamp = Date.now()
-    const originalName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
-    const filename = `${timestamp}_${originalName}`
-
-    // Create upload directory if it doesn't exist
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', type)
-    await mkdir(uploadDir, { recursive: true })
-
-    // Write file
-    const filepath = path.join(uploadDir, filename)
-    await writeFile(filepath, buffer)
-
-    // Return the public URL
-    const fileUrl = `/uploads/${type}/${filename}`
-
-    console.log(`File uploaded: ${filename} by user: ${session.user.id}`)
-
-    return NextResponse.json({
-      success: true,
-      url: fileUrl,
-      filename: filename,
-      originalName: file.name,
-      size: file.size,
-      type: file.type
-    })
-
-  } catch (error) {
-    console.error('Error uploading file:', error)
-    return NextResponse.json(
-      { error: 'Failed to upload file' },
-      { status: 500 }
-    )
-  }
+import { getAppSession } from '@/lib/session'
+import { writeFile, mkdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+const extensions:Record<string,string>={'application/pdf':'.pdf','image/jpeg':'.jpg','image/png':'.png','application/msword':'.doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.docx'}
+export async function POST(request:NextRequest){
+ try{
+ const session=await getAppSession()
+ if(!session)return NextResponse.json({error:'Please sign in again'},{status:401})
+ if(session.user.role==='VIEWER')return NextResponse.json({error:'Your account has view-only access'},{status:403})
+ const data=await request.formData(),file=data.get('file')
+ if(!(file instanceof File)||!extensions[file.type])return NextResponse.json({error:'Choose a PDF, JPG, PNG or Word document.'},{status:400})
+ if(!file.size||file.size>10*1024*1024)return NextResponse.json({error:'Choose a non-empty file smaller than 10 MB.'},{status:400})
+ const name=randomUUID()+extensions[file.type],dir=path.join(process.cwd(),'.uploads')
+ await mkdir(dir,{recursive:true})
+ await writeFile(path.join(dir,name),Buffer.from(await file.arrayBuffer()),{flag:'wx'})
+ return NextResponse.json({success:true,url:'/api/files/'+name,filename:name,originalName:file.name})
+ }catch{return NextResponse.json({error:'The attachment could not be uploaded. Please try again.'},{status:503})}
 }
+

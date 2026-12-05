@@ -21,7 +21,7 @@ import { FileViewer } from '@/components/ui/FileViewer'
 const fuelRecordSchema = z.object({
   truck_id: z.string().min(1, 'Please select a truck'),
   fuel_date: z.date({
-    required_error: 'Fuel date is required',
+    error: 'Fuel date is required',
   }),
   liters: z.number().min(1, 'Liters must be at least 1'),
   cost_per_liter: z.number().min(0, 'Cost per liter must be positive'),
@@ -60,6 +60,7 @@ interface AddFuelRecordFormProps {
 }
 
 export function AddFuelRecordForm({ onClose, onSubmitSuccess }: AddFuelRecordFormProps) {
+  const [fullTank, setFullTank] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [fuelDateOpen, setFuelDateOpen] = useState(false)
   const [selectedRoute, setSelectedRoute] = useState<any>(null)
@@ -125,8 +126,6 @@ export function AddFuelRecordForm({ onClose, onSubmitSuccess }: AddFuelRecordFor
   // Calculate totals
   const totalCost = liters * costPerLiter
   const distanceCovered = odometerReading - previousOdometer
-  const efficiency = liters > 0 ? distanceCovered / liters : 0
-  const costPerKm = distanceCovered > 0 ? totalCost / distanceCovered : 0
 
   // Get selected truck data
   const selectedTruck = Array.isArray(trucks) ? trucks.find(truck => truck.id === selectedTruckId) : undefined
@@ -153,6 +152,7 @@ export function AddFuelRecordForm({ onClose, onSubmitSuccess }: AddFuelRecordFor
 
       const fuelRecordData = {
         truckId: data.truck_id,
+        fullTank,
         date: data.fuel_date,
         liters: data.liters,
         costPerLiter: data.cost_per_liter,
@@ -385,31 +385,15 @@ export function AddFuelRecordForm({ onClose, onSubmitSuccess }: AddFuelRecordFor
               </div>
             </div>
 
-            {distanceCovered > 0 && efficiency > 0 && (
-              <div className="bg-muted/50 rounded-lg p-4 space-y-2">
-                <h4 className="font-semibold text-sm">Calculated Values</h4>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-gray-800">
-                      {distanceCovered.toLocaleString()}
-                    </div>
-                    <div className="text-sm text-gray-600">Distance (km)</div>
-                  </div>
-                  <div className="text-center">
-                    <div className={`text-2xl font-bold ${efficiency >= 2.5 ? 'text-green-600' : efficiency >= 2.0 ? 'text-yellow-600' : 'text-red-600'}`}>
-                      {efficiency.toFixed(1)}
-                    </div>
-                    <div className="text-sm text-gray-600">Efficiency (km/L)</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-gray-800">
-                      {formatKSH(costPerKm)}
-                    </div>
-                    <div className="text-sm text-gray-600">Cost per KM</div>
-                  </div>
-                </div>
-              </div>
-            )}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={fullTank} onChange={event => setFullTank(event.target.checked)} />
+              Tank filled completely
+            </label>
+            <p className="text-sm text-muted-foreground">
+              Efficiency is calculated between two full tanks, including partial fills in between.
+              A first full tank establishes the starting point.
+            </p>
+
           </div>
 
           <div className="space-y-4">
@@ -438,12 +422,12 @@ export function AddFuelRecordForm({ onClose, onSubmitSuccess }: AddFuelRecordFor
               </div>
               <div className="space-y-2 md:col-span-2">
                 <Label>Upload Receipt (Optional)</Label>
-                <FileUpload onUploadComplete={handleReceiptUpload} />
+                <FileUpload category="fuel" onUploadComplete={handleReceiptUpload} />
                 <p className="text-xs text-gray-500">
                   Upload fuel dispensing receipt (Max 10MB, JPEG, PNG or PDF only)
                 </p>
                 {receiptUrl && receiptFileName && (
-                  <FileViewer url={receiptUrl} fileName={receiptFileName} />
+                  <FileViewer fileUrl={receiptUrl} fileName={receiptFileName} />
                 )}
               </div>
             </div>

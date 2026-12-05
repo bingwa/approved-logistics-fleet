@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { NotificationItem } from './NotificationItem'
 import { CheckCheck, Settings, Bell } from 'lucide-react' // ← Add Bell here
 
-interface Notification {
+export interface Notification {
   id: string
   type: string
   priority: string

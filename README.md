@@ -1,4 +1,9 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# m-fleet
+
+Fleet operations for the planned logistics and matatu SACCO pilots.
+
+Start with [Sprint 1 setup, access-control changes and remaining work](docs/SPRINT-1.md).
+The application is being stabilized and is not yet ready for real pilot data.
 
 ## Getting Started
 

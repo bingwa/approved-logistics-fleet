@@ -1,19 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
+import { maintenanceInput } from '@/lib/maintenance-validation'
 
 export async function GET(request: NextRequest) {
   console.log('🚀 Starting GET /api/maintenance request')
 
   try {
-    // Authentication check (optional for debugging)
-    let session = null
-    try {
-      session = await getServerSession(authOptions)
-      console.log('👤 Session check:', session ? 'Found' : 'Not found')
-    } catch (authError) {
-      console.error('⚠️ Auth error (continuing anyway):', authError)
+    const session = await getAppSession()
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     // Parse query parameters
@@ -71,7 +67,10 @@ export async function GET(request: NextRequest) {
           maintenanceCategory: record.maintenanceCategory || 'UNKNOWN',
           description: record.description || 'No description',
           laborCost: Number(record.laborCost) || 0,
+          partsCost: record.spareParts.reduce((sum, part) => sum + Number(part.totalPrice), 0),
+          totalCost: Number(record.laborCost) + record.spareParts.reduce((sum, part) => sum + Number(part.totalPrice), 0),
           vendorName: record.vendorName || 'Unknown vendor',
+          receiptUrl: record.receiptUrl,
           vendorLocation: record.vendorLocation || null,
           technicianName: record.technicianName || null,
           mileageAtService: record.mileageAtService || null,
@@ -150,16 +149,18 @@ export async function POST(request: NextRequest) {
 
   try {
     // Authentication check
-    const session = await getServerSession(authOptions)
+    const session = await getAppSession()
     if (!session?.user?.id) {
       console.log('❌ No session found')
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    console.log('👤 Authenticated user:', session.user.id)
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account has view-only access' }, { status: 403 })
 
     // Parse request body
-    const body = await request.json()
+    const parsed = maintenanceInput.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
+    const body = parsed.data
     console.log('📝 Received maintenance data:', body)
 
     const {
@@ -211,7 +212,7 @@ export async function POST(request: NextRequest) {
             name: part.name,
             quantity: Number(part.quantity) || 0,
             unitPrice: Number(part.unitPrice) || 0,
-            totalPrice: Number(part.totalPrice) || 0,
+            totalPrice: Number(part.quantity) * Number(part.unitPrice),
             truckId: truckId
           }))
         }
@@ -269,3 +270,6 @@ export async function POST(request: NextRequest) {
     }, { status: 500 })
   }
 }
+
+
+

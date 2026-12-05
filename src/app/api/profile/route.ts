@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    
+    const session = await getAppSession()
+
     if (!session?.user?.id) {
       return NextResponse.json({
         error: 'Unauthorized',
@@ -15,7 +14,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Try to get user from database
-    let user = await prisma.user.findUnique({
+    const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: {
         id: true,
@@ -27,54 +26,16 @@ export async function GET(request: NextRequest) {
       }
     })
 
-    // If user doesn't exist in DB, create from session data
-    if (!user) {
-      try {
-        user = await prisma.user.upsert({
-          where: { email: session.user.email || '' },
-          update: {
-            name: session.user.name || '',
-            id: session.user.id,
-          },
-          create: {
-            id: session.user.id,
-            email: session.user.email || '',
-            name: session.user.name || '',
-            image: session.user.image || null,
-          },
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        })
-      } catch (dbError) {
-        console.error('Database error:', dbError)
-        // Fallback to session data if DB fails
-        user = {
-          id: session.user.id,
-          name: session.user.name || 'Unknown User',
-          email: session.user.email || '',
-          image: session.user.image || null,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        }
-      }
-    }
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     // Get additional stats (optional)
     const stats = {
       maintenanceRecords: await prisma.maintenanceRecord.count({
-        where: { userId: session.user.id }
+        where: { createdBy: session.user.id }
       }).catch(() => 0),
-      
-      fuelRecords: await prisma.fuelRecord.count({
-        where: { userId: session.user.id }
-      }).catch(() => 0),
-      
+
+      fuelRecords: null, // Fuel records do not yet have an author relation.
+
       complianceDocuments: await prisma.complianceDocument.count({
         where: { userId: session.user.id }
       }).catch(() => 0)
@@ -99,47 +60,23 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    
+    const session = await getAppSession()
+
     if (!session?.user?.id) {
       return NextResponse.json({
         error: 'Unauthorized'
       }, { status: 401 })
     }
 
-    const body = await request.json()
-    const { name, email } = body
-
-    // Validate input
-    if (!name || !email) {
-      return NextResponse.json({
-        error: 'Name and email are required'
-      }, { status: 400 })
+    const body = await request.json().catch(() => null)
+    if (typeof body?.name !== 'string' || body.name.trim().length < 2 || body.name.trim().length > 100) {
+      return NextResponse.json({ error: 'Enter a name between 2 and 100 characters.' }, { status: 400 })
     }
-
-    // Update user profile
-    const updatedUser = await prisma.user.upsert({
+    const updatedUser = await prisma.user.update({
       where: { id: session.user.id },
-      update: {
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        updatedAt: new Date()
-      },
-      create: {
-        id: session.user.id,
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        createdAt: true,
-        updatedAt: true
-      }
+      data: { name: body.name.trim() },
+      select: { id: true, name: true, email: true, image: true, createdAt: true, updatedAt: true }
     })
-
     return NextResponse.json({
       success: true,
       message: 'Profile updated successfully',
@@ -153,3 +90,4 @@ export async function PUT(request: NextRequest) {
     }, { status: 500 })
   }
 }
+

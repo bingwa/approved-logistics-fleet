@@ -1,5 +1,6 @@
 // src/app/layout.tsx
 import './globals.css'
+import './workspace.css'
 import type { Metadata, Viewport } from 'next'
 import { Inter } from 'next/font/google'
 import QueryProvider from '@/components/providers/QueryProvider'
@@ -7,24 +8,24 @@ import { ThemeProvider } from '@/context/theme-context'
 import SessionProvider from '@/components/providers/SessionProvider'
 import 'animate.css'
 
-const inter = Inter({ subsets: ['latin'] })
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
 export const metadata: Metadata = {
-  title: 'Fleet Management System',
-  description: 'Comprehensive fleet management system for Approved Logistics Limited',
+  title: 'm-fleet · Fleet operations',
+  description: 'm-fleet connects your vehicles, drivers, fuel, maintenance and compliance.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Fleet Management',
+    title: 'm-fleet',
   },
 }
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+
+
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
     { media: '(prefers-color-scheme: dark)', color: '#0f172a' }
@@ -37,15 +38,10 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className={inter.className}>
+    <html lang="en" suppressHydrationWarning className={inter.className+" "+inter.variable}>
       <body className="bg-background text-foreground antialiased">
         <SessionProvider>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
+          <ThemeProvider>
             <QueryProvider>
               {children}
             </QueryProvider>
@@ -55,3 +51,4 @@ export default function RootLayout({
     </html>
   )
 }
+

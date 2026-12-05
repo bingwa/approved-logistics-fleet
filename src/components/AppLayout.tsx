@@ -3,8 +3,8 @@
 
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sidebar } from './Sidebar'
-import { Header } from './Header'
+import { Sidebar } from './layout/Sidebar'
+import { Header } from './layout/Header'
 import { cn } from '@/lib/utils'
 
 interface AppLayoutProps {

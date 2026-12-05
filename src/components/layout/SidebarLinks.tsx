@@ -1,5 +1,7 @@
 /* src/components/layout/SidebarLinks.tsx */
 
+import { LayoutDashboard, Wrench, Fuel, Shield, FileText, User, Settings } from 'lucide-react'
+
 export const sidebarLinks = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   // { name: 'Fleet', href: '/fleet', icon: Truck },          ← DELETE

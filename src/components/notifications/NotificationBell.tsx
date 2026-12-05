@@ -6,12 +6,12 @@ import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { NotificationList } from './NotificationList'
+import { NotificationList, type Notification } from './NotificationList'
 import { motion } from 'framer-motion'
 
 export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0)
-  const [notifications, setNotifications] = useState([])
+  const [notifications, setNotifications] = useState<Notification[]>([])
   const [isOpen, setIsOpen] = useState(false)
 
   const fetchNotifications = async () => {
@@ -20,7 +20,7 @@ export function NotificationBell() {
       if (response.ok) {
         const data = await response.json()
         setNotifications(data.notifications)
-        setUnreadCount(data.notifications.filter((n: any) => !n.isRead).length)
+        setUnreadCount(data.notifications.filter((n: Notification) => !n.isRead).length)
       }
     } catch (error) {
       console.error('Error fetching notifications:', error)

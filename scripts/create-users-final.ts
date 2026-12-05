@@ -25,10 +25,10 @@ async function createUsers() {
     console.log('👤 Role: ADMIN')
 
   } catch (error) {
-    if (error.code === 'P2002') {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       console.log('ℹ️  Admin user already exists!')
     } else {
-      console.error('❌ Error:', error.message)
+      console.error('❌ Error:', (error instanceof Error ? error.message : 'Unknown error'))
     }
   }
 }

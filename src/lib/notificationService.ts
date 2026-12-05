@@ -1,5 +1,6 @@
+import { complianceState } from '@/lib/compliance'
 // src/lib/notificationService.ts
-import { prisma } from '@/lib/prisma'
+import prisma from '@/lib/prisma'
 import { NotificationType, NotificationPriority } from '@prisma/client'
 
 interface CreateNotificationParams {
@@ -136,14 +137,13 @@ export class NotificationService {
       })
 
       for (const doc of expiringDocuments) {
-        const daysToExpiry = Math.ceil(
-          (doc.expiryDate.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
-        )
+        if (!doc.expiryDate) continue
+        const { daysToExpiry } = complianceState(doc.expiryDate)
 
         let priority: NotificationPriority = 'LOW'
         let title = ''
 
-        if (daysToExpiry <= 0) {
+        if (daysToExpiry < 0) {
           priority = 'CRITICAL'
           title = `${doc.documentType} has expired`
         } else if (daysToExpiry <= 7) {
@@ -186,7 +186,7 @@ export class NotificationService {
               type: 'COMPLIANCE',
               priority,
               title,
-              message: `${doc.documentType} for ${doc.truck.registration} (${doc.truck.make} ${doc.truck.model}) ${daysToExpiry <= 0 ? 'has expired' : `expires on ${doc.expiryDate.toDateString()}`}. Please renew immediately.`,
+              message: `${doc.documentType} for ${doc.truck.registration} (${doc.truck.make} ${doc.truck.model}) ${daysToExpiry < 0 ? 'has expired' : `expires on ${doc.expiryDate.toDateString()}`}. Please renew immediately.`,
               truckId: doc.truckId,
               truckRegistration: doc.truck.registration,
               actionUrl: `/compliance?truck=${doc.truckId}`,
@@ -308,7 +308,7 @@ export class NotificationService {
             type: 'FUEL',
             priority: 'MEDIUM',
             title: 'Poor Fuel Efficiency Alert',
-            message: `${record.truck.registration} recorded poor fuel efficiency: ${record.efficiencyKmpl.toFixed(1)} km/L on ${record.date.toDateString()}. Route: ${record.route}`,
+            message: `${record.truck.registration} recorded poor fuel efficiency: ${(record.efficiencyKmpl?.toFixed(1) ?? 'N/A')} km/L on ${record.date.toDateString()}. Route: ${record.route}`,
             truckId: record.truckId,
             truckRegistration: record.truck.registration,
             actionUrl: `/fuel?truck=${record.truckId}`,
@@ -322,16 +322,8 @@ export class NotificationService {
 
   // Run all automated checks
   static async runAutomatedChecks() {
-    console.log('Running automated notification checks...')
-    try {
-      await Promise.all([
-        this.checkComplianceExpiries(),
-        this.checkMaintenanceDue(),
-        this.checkFuelEfficiency()
-      ])
-      console.log('Automated notification checks completed')
-    } catch (error) {
-      console.error('Error running automated checks:', error)
-    }
+    const {syncNotifications}=await import('./notifications')
+    const users=await prisma.user.findMany({where:{isActive:true},select:{id:true}})
+    for(const user of users) await syncNotifications(user.id)
   }
 }

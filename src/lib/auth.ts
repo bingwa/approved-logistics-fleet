@@ -1,86 +1,86 @@
-// src/lib/auth.ts
-import { NextAuthOptions } from 'next-auth'
-import CredentialsProvider from 'next-auth/providers/credentials'
-import { prisma } from '@/lib/prisma'
-import bcrypt from 'bcryptjs'
+import type { NextAuthOptions } from "next-auth";
+import CredentialsProvider from "next-auth/providers/credentials";
+import prisma from "@/lib/prisma";
+import bcrypt from "bcryptjs";
+import { allowAttempt, emailSchema, digest } from "@/lib/auth-security";
+const dummyHash = bcrypt.hashSync("invalid-local-placeholder", 12);
 
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
-      name: 'credentials',
+      name: "Credentials",
       credentials: {
-        email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', type: 'password' }
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          console.log('Missing credentials')
-          throw new Error('Missing email or password')
-        }
-
-        try {
-          console.log('Attempting to find user:', credentials.email)
-          
-          const user = await prisma.user.findUnique({
-            where: {
-              email: credentials.email
-            }
-          })
-
-          if (!user) {
-            console.log('User not found:', credentials.email)
-            throw new Error('Invalid credentials')
-          }
-
-          if (!user.password) {
-            console.log('User has no password set')
-            throw new Error('Invalid credentials')
-          }
-
-          console.log('Comparing passwords...')
-          const isPasswordValid = await bcrypt.compare(
-            credentials.password,
-            user.password
-          )
-
-          if (!isPasswordValid) {
-            console.log('Password invalid for user:', credentials.email)
-            throw new Error('Invalid credentials')
-          }
-
-          console.log('Authentication successful for:', credentials.email)
-          return {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            role: user.role,
-          }
-        } catch (error) {
-          console.error('Authentication error:', error)
-          return null
-        }
-      }
-    })
+        if (!credentials?.email || !credentials.password) return null;
+        const parsed = emailSchema.safeParse(credentials.email);
+        if (!parsed.success || Buffer.byteLength(credentials.password) > 72)
+          return null;
+        const email = parsed.data;
+        if (
+          !(await allowAttempt("login-global", "all", 100, 60)) ||
+          !(await allowAttempt("login", email, 5, 900))
+        )
+          throw new Error("RATE_LIMITED");
+        const user = await prisma.user.findUnique({ where: { email } });
+        const valid = await bcrypt.compare(
+          credentials.password,
+          user?.password || dummyHash,
+        );
+        if (!user?.isActive || !valid) return null;
+        await prisma.authThrottle.deleteMany({
+          where: { key: "login:" + digest(email) },
+        });
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          authVersion: user.authVersion,
+        };
+      },
+    }),
   ],
-  session: {
-    strategy: 'jwt'
-  },
+  session: { strategy: "jwt" },
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.role = user.role
+        token.role = user.role;
+        token.authVersion = user.authVersion ?? 0;
       }
-      return token
+      if (token.sub) {
+        const current = await prisma.user.findUnique({
+          where: { id: token.sub },
+          select: {
+            isActive: true,
+            role: true,
+            authVersion: true,
+            name: true,
+            email: true,
+          },
+        });
+        if (
+          !current?.isActive ||
+          current.authVersion !== (token.authVersion ?? 0)
+        ) {
+          token.sub = "";
+          token.role = undefined;
+        } else {
+          token.role = current.role;
+          token.name = current.name;
+          token.email = current.email;
+        }
+      }
+      return token;
     },
     async session({ session, token }) {
-      if (token) {
-        session.user.id = token.sub
-        session.user.role = token.role
-      }
-      return session
-    }
+      session.user.id = token.sub ?? "";
+      session.user.role = token.role;
+      session.user.authVersion = token.authVersion ?? 0;
+      return session;
+    },
   },
-  pages: {
-    signIn: '/auth/signin',
-  },
-}
+  pages: { signIn: "/auth/signin" },
+};

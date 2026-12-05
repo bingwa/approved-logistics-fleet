@@ -32,9 +32,9 @@ const sparePartSchema = z.object({
 
 const maintenanceSchema = z.object({
   truck_id: z.string().min(1, 'Please select a truck'),
-  service_date: z.date({ required_error: 'Service date is required' }),
+  service_date: z.date({ error: 'Service date is required' }),
   service_type: z.enum(['MAINTENANCE', 'SERVICE'], {
-    required_error: 'Please select service type',
+    error: 'Please select service type',
   }),
   maintenance_category: z.enum(['PREVENTIVE', 'CORRECTIVE', 'EMERGENCY']),
   description: z.string().min(10, 'Description must be at least 10 characters'),
@@ -278,7 +278,7 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
           {/* Service Type */}
           <div>
             <Label>Service Type *</Label>
-            <Select onValueChange={(value) => setValue('service_type', value)}>
+            <Select onValueChange={(value) => setValue('service_type', z.enum(['MAINTENANCE', 'SERVICE']).parse(value))}>
               <SelectTrigger>
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
@@ -295,7 +295,7 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
           {/* Maintenance Category */}
           <div>
             <Label>Category *</Label>
-            <Select onValueChange={(value) => setValue('maintenance_category', value)}>
+            <Select onValueChange={(value) => setValue('maintenance_category', z.enum(['PREVENTIVE', 'CORRECTIVE', 'EMERGENCY']).parse(value))}>
               <SelectTrigger>
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
@@ -373,7 +373,7 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <Label>Name</Label>
-                    <Input {...register(`spare_parts.${index}.name`)} placeholder="Name" size="sm" />
+                    <Input {...register(`spare_parts.${index}.name`)} placeholder="Name" />
                   </div>
                   <div>
                     <Label>Quantity</Label>
@@ -382,7 +382,6 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
                       type="number"
                       min="1"
                       placeholder="1"
-                      size="sm"
                       onChange={(e) => {
                         const quantity = parseInt(e.target.value) || 1
                         const unitPrice = spareParts[index]?.unit_price || 0
@@ -400,7 +399,6 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
                       type="number"
                       min="0"
                       placeholder="0"
-                      size="sm"
                       onChange={(e) => {
                         const unitPrice = parseFloat(e.target.value) || 0
                         const quantity = spareParts[index]?.quantity || 1
@@ -414,7 +412,6 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
                       {...register(`spare_parts.${index}.total_price`, { valueAsNumber: true })}
                       readOnly
                       className="bg-muted"
-                      size="sm"
                     />
                   </div>
                 </div>
@@ -434,7 +431,6 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
               type="number"
               min="0"
               step="0.01"
-              size="sm"
             />
             {errors.labor_cost && <p className="text-xs text-red-600">{errors.labor_cost.message}</p>}
           </div>
@@ -445,13 +441,12 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
             <Input
               {...register('vendor_name')}
               placeholder="Name of vendor/service provider"
-              size="sm"
             />
             {errors.vendor_name && <p className="text-xs text-red-600">{errors.vendor_name.message}</p>}
           </div>
           <div>
             <Label>Vendor Location (Optional)</Label>
-            <Input {...register('vendor_location')} placeholder="Vendor location" size="sm" />
+            <Input {...register('vendor_location')} placeholder="Vendor location" />
           </div>
 
           <p className="text-right text-sm font-medium">
@@ -489,12 +484,11 @@ export function AddMaintenanceForm({ onSuccess, onCancel }: AddMaintenanceFormPr
                 type="number"
                 min="0"
                 placeholder="Current mileage"
-                size="sm"
               />
             </div>
             <div>
               <Label>Technician (Optional)</Label>
-              <Input {...register('technician_name')} placeholder="Technician name" size="sm" />
+              <Input {...register('technician_name')} placeholder="Technician name" />
             </div>
           </div>
 

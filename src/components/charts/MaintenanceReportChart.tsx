@@ -274,7 +274,7 @@ export function MaintenanceReportChart() {
             
             <DatePickerWithRange
               date={dateRange}
-              onDateChange={setDateRange}
+              onDateChange={range => setDateRange({ from: range.from, to: range.to })}
             />
           </div>
         </div>
@@ -359,7 +359,7 @@ export function MaintenanceReportChart() {
                     cx="50%"
                     cy="50%"
                     labelLine={false}
-                    label={({ category, percent }) => `${category} ${(percent * 100).toFixed(0)}%`}
+                    label={({ category, percent }) => `${category} ${((percent ?? 0) * 100).toFixed(0)}%`}
                     outerRadius={120}
                     dataKey="totalCost"
                   >
