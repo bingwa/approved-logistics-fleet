@@ -14,6 +14,8 @@ import {
   Fuel,
   Wrench,
   ShieldCheck,
+  RotateCw,
+  History,
 } from "lucide-react";
 import {
   Dialog,
@@ -25,6 +27,8 @@ import {
 import { ActivityForm } from "./ActivityForm";
 
 import { VehicleForm } from "./VehicleForm";
+import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
+import { DOCUMENT_LABELS, type RequiredDocument } from "@/lib/compliance";
 import {
   useData,
   Loading,
@@ -73,6 +77,17 @@ const config = {
     icon: ShieldCheck,
   },
 };
+// Whole days between today and a date, for overdue and due-in wording.
+const daysBetween = (v: unknown) => {
+  const n = Math.abs(
+    Math.round(
+      (new Date(String(v)).setHours(0, 0, 0, 0) -
+        new Date().setHours(0, 0, 0, 0)) /
+        86400000,
+    ),
+  );
+  return n + (n === 1 ? " day" : " days");
+};
 export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const params = useSearchParams();
   const detailsRef = useRef<HTMLElement>(null);
@@ -80,6 +95,18 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     { data, error, loading, reload } = useData<Record<string, RecordRow[]>>(
       "/api/" + c.endpoint,
     );
+  // Coverage is the compliance truth for vehicles and documents alike.
+  const coverage = useData<Coverage>(
+    kind === "compliance" || kind === "vehicles"
+      ? "/api/compliance/coverage"
+      : null,
+  );
+  const coverageOf = new Map(
+    (coverage.data?.vehicles || []).map((v) => [v.truckId, v]),
+  );
+  const [prefill, setPrefill] = useState<{ vehicle?: string; type?: string }>(
+    {},
+  );
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
     [selected, setSelected] = useState<string | null>(params.get("record")),
@@ -114,7 +141,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         : "PARTIAL"
       : kind === "maintenance"
         ? r.maintenanceCategory || r.serviceType || "SERVICE"
-        : r.status || "ACTIVE";
+        : kind === "compliance" && r.current === false
+          ? "REPLACED"
+          : r.status || "ACTIVE";
   const options = [...new Set(records.map(state))];
   const filtered = records.filter(
     (r) =>
@@ -146,7 +175,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   );
   const titles =
     kind === "vehicles"
-      ? ["Vehicle", "Year", "Odometer", "Status"]
+      ? ["Vehicle", "Type", "Odometer", "Status", "Compliance"]
       : kind === "fuel"
         ? ["Vehicle / station", "Date", "Volume", "Total"]
         : kind === "maintenance"
@@ -156,9 +185,10 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     return kind === "vehicles"
       ? [
           r.registration,
-          r.year,
+          r.vehicleType === "MATATU" ? "Matatu" : "Truck",
           number(r.currentMileage) + " km",
           label(r.status),
+          label(coverageOf.get(r.id)?.status || "Not recorded"),
         ]
       : kind === "fuel"
         ? [
@@ -177,13 +207,14 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           : [
               r.truck?.registration,
               date(r.expiryDate),
-              label(r.status),
+              label(state(r)),
               money(r.cost),
             ];
   }
   function success() {
     setOpen(false);
     reload();
+    coverage.reload();
     toast.success(kind === "vehicles" ? "Vehicle added" : "Record saved");
   }
   const fields: [string, unknown][] = !chosen
@@ -191,6 +222,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     : kind === "vehicles"
       ? [
           ["Registration", chosen.registration],
+          ["Type", chosen.vehicleType === "MATATU" ? "Matatu" : "Truck"],
           ["Make & model", [chosen.make, chosen.model].join(" ")],
           ["Year", chosen.year],
           ["Odometer", number(chosen.currentMileage) + " km"],
@@ -249,56 +281,101 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           )}
         </div>
       </div>
-      <div className="content-grid">
-        <div className="content-main">
+      {kind === "compliance" && (
+        <div className="coverage-stack">
           <section className="panel">
             <div className="metric-hero">
               <div>
-                <p className="muted small">
-                  {kind === "vehicles"
-                    ? "Active fleet"
-                    : "Total recorded spend"}
-                </p>
+                <p className="muted small">Vehicles legally covered</p>
                 <div className="amount">
-                  {loading || error
+                  {coverage.loading || coverage.error || !coverage.data?.summary
                     ? "—"
-                    : kind === "vehicles"
-                      ? number(records.length)
-                      : money(total)}
+                    : coverage.data?.summary.covered + " of " + coverage.data?.summary.total}
                 </div>
                 <p className="caption">
-                  {kind === "vehicles"
-                    ? "Vehicles available for daily operations"
-                    : records.length + " records · all recorded dates"}
+                  Every required document on file and in date ·{" "}
+                  {money(total)} recorded on documents
                 </p>
               </div>
               <div className="hero-icon">
                 <c.icon size={27} />
               </div>
             </div>
-            {kind === "compliance" && (
-              <div className="metric-row">
-                {["VALID", "EXPIRING", "EXPIRED"].map((s) => {
-                  const count = records.filter((r) => r.status === s).length;
-                  return (
-                    <div
-                      className="metric-tile"
-                      key={s}
-                      data-tone={
-                        !loading && !error && count > 0 ? toneOf(s) : "neutral"
-                      }
-                    >
-                      <strong>{loading || error ? "—" : count}</strong>
-                      <small>{label(s)}</small>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <div className="metric-row">
+              {(
+                [
+                  ["NOT_COVERED", "Not covered", coverage.data?.summary?.notCovered],
+                  ["DUE_SOON", "Due soon", coverage.data?.summary?.dueSoon],
+                  ["COVERED", "Covered", coverage.data?.summary?.covered],
+                ] as const
+              ).map(([s, name, count]) => (
+                <div
+                  className="metric-tile"
+                  key={s}
+                  data-tone={count ? toneOf(s) : "neutral"}
+                >
+                  <strong>{count ?? "—"}</strong>
+                  <small>{name}</small>
+                </div>
+              ))}
+            </div>
           </section>
+          <ComplianceCoverage
+            coverage={coverage.data}
+            loading={coverage.loading}
+            error={coverage.error}
+            reload={coverage.reload}
+            canAdd={canAdd}
+            focusVehicle={params.get("vehicle")}
+            onOpenDocument={(id) => {
+              setSelected(id);
+              setQuery("");
+              setFilter("all");
+              detailsRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            }}
+            onRecord={(vehicle, type) => {
+              setPrefill({ vehicle, type });
+              setOpen(true);
+            }}
+          />
+        </div>
+      )}
+      <div className="content-grid">
+        <div className="content-main">
+          {kind !== "compliance" && (
+            <section className="panel">
+              <div className="metric-hero">
+                <div>
+                  <p className="muted small">
+                    {kind === "vehicles"
+                      ? "Active fleet"
+                      : "Total recorded spend"}
+                  </p>
+                  <div className="amount">
+                    {loading || error
+                      ? "—"
+                      : kind === "vehicles"
+                        ? number(records.length)
+                        : money(total)}
+                  </div>
+                  <p className="caption">
+                    {kind === "vehicles"
+                      ? "Vehicles available for daily operations"
+                      : records.length + " records · all recorded dates"}
+                  </p>
+                </div>
+                <div className="hero-icon">
+                  <c.icon size={27} />
+                </div>
+              </div>
+            </section>
+          )}
           <section className="panel">
             <div className="panel-heading">
-              <h2>{c.name}</h2>
+              <h2>{kind === "compliance" ? "Document history" : c.name}</h2>
               <span className="meta-tag">{records.length} on file</span>
             </div>
             <div className="record-filters">
@@ -387,7 +464,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                                 <strong>{v}</strong>
                                 <small>
                                   {kind === "vehicles"
-                                    ? [r.make, r.model].join(" ")
+                                    ? [r.make, r.model, r.year].join(" ")
                                     : kind === "fuel"
                                       ? r.attendantName
                                       : kind === "maintenance"
@@ -398,6 +475,15 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                             ) : (kind === "vehicles" && i === 3) ||
                               (kind === "compliance" && i === 2) ? (
                               <Status value={state(r)} />
+                            ) : kind === "vehicles" && i === 4 ? (
+                              <Status
+                                value={coverageOf.get(r.id)?.status || "NONE"}
+                                text={
+                                  coverage.loading
+                                    ? "Checking…"
+                                    : label(coverageOf.get(r.id)?.status || "Not recorded")
+                                }
+                              />
                             ) : (
                               v
                             )}
@@ -492,6 +578,49 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                     Open attachment
                   </a>
                 )}
+                {kind === "compliance" && chosen.current === false ? (
+                  <div className="detail-item">
+                    <span className="detail-icon">
+                      <History size={16} />
+                    </span>
+                    <div>
+                      <strong>Replaced by a newer document</strong>
+                      <small>Kept as history. It no longer affects coverage.</small>
+                    </div>
+                  </div>
+                ) : kind === "compliance" &&
+                  (chosen.status === "EXPIRED" || chosen.status === "EXPIRING") ? (
+                  <div className="renew-item" data-tone={toneOf(chosen.status)}>
+                    <strong>
+                      {chosen.status === "EXPIRED"
+                        ? "Expired · " + daysBetween(chosen.expiryDate) + " overdue"
+                        : "Expires in " + daysBetween(chosen.expiryDate)}
+                    </strong>
+                    <small>
+                      {chosen.truck?.registration} is not covered for{" "}
+                      {DOCUMENT_LABELS[chosen.documentType as RequiredDocument] ||
+                        label(chosen.documentType)}{" "}
+                      {chosen.status === "EXPIRED"
+                        ? "until it is renewed."
+                        : "after this date."}
+                    </small>
+                    {canAdd && (
+                      <button
+                        className="primary-action"
+                        onClick={() => {
+                          setPrefill({
+                            vehicle: chosen.truck?.id,
+                            type: chosen.documentType,
+                          });
+                          setOpen(true);
+                        }}
+                      >
+                        <RotateCw size={15} />
+                        Record renewal
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="detail-item">
                   <span className="detail-icon">
                     <Check size={16} />
@@ -505,6 +634,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                     </small>
                   </div>
                 </div>
+                )}
               </>
             ) : (
               <Empty
@@ -530,12 +660,19 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
       <Dialog
         open={open}
         onOpenChange={(value) => {
-          if (!saving) setOpen(value);
+          if (saving) return;
+          setOpen(value);
+          if (!value) setPrefill({});
         }}
       >
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Add {c.singular}</DialogTitle>
+            <DialogTitle>
+              {prefill.type && kind === "compliance"
+                ? "Record " +
+                  (DOCUMENT_LABELS[prefill.type as RequiredDocument] || "document")
+                : "Add " + c.singular}
+            </DialogTitle>
             <DialogDescription>
               {kind === "vehicles"
                 ? "Start with the vehicle and its current odometer."
@@ -549,7 +686,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               kind={kind}
               onSuccess={success}
               onBusyChange={setSaving}
-              initialVehicle={chosen?.truck?.id}
+              initialVehicle={prefill.vehicle ?? chosen?.truck?.id}
+              initialDocumentType={prefill.type}
             />
           )}
         </DialogContent>

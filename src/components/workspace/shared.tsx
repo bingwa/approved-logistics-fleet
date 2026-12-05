@@ -44,7 +44,8 @@ export async function read<T>(url: string): Promise<T> {
     );
   return body;
 }
-export function useData<T>(url: string) {
+// Pass null to skip the request (e.g. data a page only needs for some kinds).
+export function useData<T>(url: string | null) {
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
@@ -52,6 +53,10 @@ export function useData<T>(url: string) {
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
     let active = true;
+    if (!url) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     read<T>(url)
@@ -121,6 +126,7 @@ const tones: Record<string, Tone> = {
   ACTIVE: "ok", VALID: "ok", COMPLETED: "ok", FULL: "ok", AVAILABLE: "ok",
   EXPIRING: "warn", PENDING: "warn", MAINTENANCE: "warn", CORRECTIVE: "warn", HIGH: "warn",
   EXPIRED: "bad", EMERGENCY: "bad", CRITICAL: "bad", MISSING: "bad",
+  COVERED: "ok", DUE_SOON: "warn", NO_EXPIRY: "warn", NOT_COVERED: "bad",
   SCHEDULED: "info", IN_PROGRESS: "info", ON_DUTY: "info", PREVENTIVE: "info", SERVICE: "info", MEDIUM: "info",
 };
 const toneIcons = {
@@ -200,6 +206,8 @@ export type RecordRow = {
   certificateNumber?: string;
   issuingAuthority?: string;
   status?: string;
+  vehicleType?: "TRUCK" | "MATATU";
+  current?: boolean;
   notes?: string;
   documentUrl?: string;
   receiptUrl?: string;

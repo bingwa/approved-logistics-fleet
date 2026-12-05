@@ -101,7 +101,7 @@ describe('protected routes', () => {
     mocks.prisma.truck.update.mockResolvedValue({ id: 'truck-1' })
     expect((await createTruck(request(vehicle))).status).toBe(201)
     expect(mocks.prisma.truck.create).toHaveBeenCalledWith({
-      data: { ...vehicle, year: 2024, currentMileage: 100, status: 'ACTIVE' },
+      data: { ...vehicle, year: 2024, currentMileage: 100, vehicleType: 'TRUCK', status: 'ACTIVE' },
     })
     expect((await updateTruck(request({ make: 'Changed' }, 'PUT'), context)).status).toBe(200)
     expect(mocks.prisma.truck.update).toHaveBeenCalledWith({

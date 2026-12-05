@@ -26,6 +26,8 @@ import {
   type RecordRow,
 } from "./shared";
 import { ActivityForm } from "./ActivityForm";
+import type { Coverage } from "./ComplianceCoverage";
+import { DOCUMENT_LABELS } from "@/lib/compliance";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +43,7 @@ export function Overview() {
       fuel: RecordRow[];
       maintenance: RecordRow[];
       documents: RecordRow[];
+      coverage: Coverage;
     } | null>(null),
     [error, setError] = useState(""),
     [version, setVersion] = useState(0),
@@ -59,14 +62,16 @@ export function Overview() {
       read<{ fuelRecords: RecordRow[] }>("/api/fuel"),
       read<{ maintenanceRecords: RecordRow[] }>("/api/maintenance"),
       read<{ data: RecordRow[] }>("/api/compliance"),
+      read<Coverage>("/api/compliance/coverage"),
     ])
-      .then(([a, b, c, d]) => {
+      .then(([a, b, c, d, e]) => {
         if (active)
           setData({
             trucks: a.trucks,
             fuel: b.fuelRecords,
             maintenance: c.maintenanceRecords,
             documents: d.data,
+            coverage: e,
           });
       })
       .catch((e) => {
@@ -113,9 +118,28 @@ export function Overview() {
     ),
     compliance = docRows.reduce((n, r) => n + Number(r.cost || 0), 0),
     total = fuel + maintenance + compliance;
-  const attention = data.documents
-    .filter((r) => ["EXPIRED", "EXPIRING"].includes(r.status || ""))
-    .sort((a, b) => String(a.expiryDate).localeCompare(String(b.expiryDate)));
+  const rank = { MISSING: 0, EXPIRED: 1, EXPIRING: 2, NO_EXPIRY: 3, VALID: 4 };
+  const attention = data.coverage.vehicles
+    .flatMap((v) =>
+      v.cells
+        .filter((c) => c.state !== "VALID")
+        .map((c) => ({ ...c, truckId: v.truckId, registration: v.registration })),
+    )
+    .sort(
+      (a, b) =>
+        rank[a.state] - rank[b.state] ||
+        (a.daysToExpiry ?? 0) - (b.daysToExpiry ?? 0),
+    );
+  const coverageSummary = data.coverage.summary;
+  const dayCount = (n: number) => n + (n === 1 ? " day" : " days");
+  const attentionText = (c: (typeof attention)[number]) =>
+    c.state === "MISSING"
+      ? "Not on file"
+      : c.state === "NO_EXPIRY"
+        ? "Expiry not recorded"
+        : c.state === "EXPIRED"
+          ? dayCount(Math.abs(c.daysToExpiry!)) + " overdue"
+          : "Due in " + dayCount(c.daysToExpiry!);
   const active = data.trucks.filter(
     (t) => !t.status || t.status === "ACTIVE",
   ).length;
@@ -201,14 +225,24 @@ export function Overview() {
             href: "/fuel",
           },
           {
-            title: "Renewals to review",
-            value: String(attention.length),
-            note: `${data.documents.length} documents on file`,
+            title: "Not covered",
+            value: String(coverageSummary.notCovered),
+            note: `${coverageSummary.dueSoon} due soon · ${coverageSummary.total} vehicles`,
             Icon: ShieldCheck,
             href: "/compliance",
+            tone: coverageSummary.notCovered
+              ? "bad"
+              : coverageSummary.dueSoon
+                ? "warn"
+                : "ok",
           },
-        ].map(({ title, value, note, Icon, href }) => (
-          <Link href={href} className="kpi-card" key={title}>
+        ].map(({ title, value, note, Icon, href, tone }) => (
+          <Link
+            href={href}
+            className="kpi-card"
+            key={title}
+            data-tone={tone ?? "neutral"}
+          >
             <div className="kpi-top">
               <span>{title}</span>
               <span className="detail-icon">
@@ -369,22 +403,35 @@ export function Overview() {
           <section className="panel">
             <div className="panel-heading">
               <h2>Needs attention</h2>
-              <span className="muted">{attention.length}</span>
+              <span className="meta-tag">{attention.length}</span>
             </div>
             {attention.length ? (
-              attention.slice(0, 4).map((d) => (
+              attention.slice(0, 5).map((d) => (
                 <Link
                   className="activity-item"
-                  href={"/compliance?record=" + encodeURIComponent(d.id)}
-                  key={d.id}
+                  href={
+                    d.documentId
+                      ? "/compliance?record=" + encodeURIComponent(d.documentId)
+                      : "/compliance?vehicle=" + encodeURIComponent(d.truckId)
+                  }
+                  key={d.truckId + d.documentType}
                 >
                   <div>
-                    <Status value={d.status || ""} />
-                    <strong style={{ display: "block", marginTop: 9 }}>
-                      {d.truck?.registration}
+                    <Status
+                      value={d.state}
+                      text={
+                        d.state === "EXPIRING"
+                          ? "Due soon"
+                          : d.state === "NO_EXPIRY"
+                            ? "Check"
+                            : label(d.state)
+                      }
+                    />
+                    <strong className="plate" style={{ display: "block", marginTop: 9 }}>
+                      {d.registration}
                     </strong>
                     <small>
-                      {label(d.documentType)} · {date(d.expiryDate)}
+                      {DOCUMENT_LABELS[d.documentType]} · {attentionText(d)}
                     </small>
                   </div>
                   <ArrowUpRight size={16} />
@@ -392,8 +439,8 @@ export function Overview() {
               ))
             ) : (
               <Empty
-                title="No renewals flagged"
-                text="Documents on file have no upcoming or overdue renewals."
+                title="Every vehicle is covered"
+                text="All required documents are on file and in date."
               />
             )}
             <Link

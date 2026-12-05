@@ -1,5 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  DOCUMENT_LABELS,
+  REQUIRED_DOCUMENTS,
+  type RequiredDocument,
+} from "@/lib/compliance";
 import Link from "next/link";
 import {
   Loader2,
@@ -38,11 +43,13 @@ export function ActivityForm({
   onSuccess,
   onBusyChange,
   initialVehicle,
+  initialDocumentType,
 }: {
   kind: Kind;
   onSuccess: () => void;
   onBusyChange?: (v: boolean) => void;
   initialVehicle?: string;
+  initialDocumentType?: string;
 }) {
   const {
     data,
@@ -61,13 +68,19 @@ export function ActivityForm({
     when: kind === "fuel" ? nowLocal() : nowLocal().slice(0, 10),
     serviceType: "SERVICE",
     category: "PREVENTIVE",
-    type: "INSURANCE",
+    type: initialDocumentType || "",
     cost: "0",
   });
   const [parts, setParts] = useState<
     Array<{ name: string; quantity: string; price: string }>
   >([]);
   const selected = data?.trucks.find((t) => t.id === values.truckId);
+  // Only the documents this vehicle type requires can be recorded against it.
+  const documentTypes = REQUIRED_DOCUMENTS[selected?.vehicleType || "TRUCK"];
+  useEffect(() => {
+    if (kind === "compliance" && !documentTypes.includes(values.type as RequiredDocument))
+      setValues((v) => ({ ...v, type: documentTypes[0] }));
+  }, [kind, documentTypes, values.type]);
   const steps =
     kind === "fuel"
       ? ["Fill-up details", "Fuel & cost", "Review & save"]
@@ -149,12 +162,7 @@ export function ActivityForm({
               name: "type",
               title: "Document type",
               required: true,
-              options: [
-                ["INSURANCE", "Insurance"],
-                ["NTSA_INSPECTION", "NTSA inspection"],
-                ["TGL_LICENSE", "Transit goods licence"],
-                ["COMMERCIAL_LICENSE", "Commercial licence"],
-              ],
+              options: documentTypes.map((t) => [t, DOCUMENT_LABELS[t]]),
             },
             {
               name: "certificate",
@@ -230,6 +238,7 @@ export function ActivityForm({
               name: "expires",
               title: "Expiry date",
               type: "date",
+              required: true,
               min: values.issued,
             },
             {
@@ -398,7 +407,7 @@ export function ActivityForm({
                 documentType: v.type,
                 certificateNumber: v.certificate,
                 issueDate: asDate(v.issued),
-                expiryDate: v.expires ? asDate(v.expires) : null,
+                expiryDate: asDate(v.expires),
                 cost: Number(v.cost),
                 issuingAuthority: v.authority,
                 notes: v.notes || null,

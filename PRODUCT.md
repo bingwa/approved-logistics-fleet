@@ -41,7 +41,10 @@ Built for Kenyan fleets specifically: Kenyan compliance documents (NTSA inspecti
 - **Multi-operator SaaS:** one product sold to many fleets, not built for a single client. Per-operator data isolation is required and not yet implemented.
 - **Low-end Android and patchy mobile data:** screens must stay light and usable on mid/low-range phones over slow or intermittent connections.
 - **English and Swahili:** the interface must be ready for Swahili; English only today.
-- **Vehicle-type document sets:** matatus need their own required compliance set (e.g. PSV licence, speed governor certificate, inspection, insurance), distinct from trucks (TGL licence, NTSA inspection, insurance). The exact required list per type is to be confirmed with the pilots.
+- **Vehicle-type document sets (confirmed):** a vehicle is covered only when every required document for its type is on file and in date.
+  - Matatu: PSV licence (NTSA), speed governor certificate, NTSA inspection, insurance (PSV cover).
+  - Truck: TGL licence, NTSA inspection, insurance, commercial licence.
+- **Operating status and compliance status are separate.** A vehicle can be Active (operating) but Not covered (compliance); both are shown, and Not covered leads.
 - Currency KSh (en-KE formatting); time zone Africa/Nairobi.
 - Open decisions: SACCO ownership, collections, deductions and financial visibility rules; approximate vehicle, driver and office-user counts per pilot; pilot target date; durable private file storage provider; transactional email provider.
 

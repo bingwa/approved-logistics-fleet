@@ -97,12 +97,14 @@ describe.skipIf(!enabled)("workspace persistence and access boundaries", () => {
   });
   it("generates a record-specific alert once and preserves read and cleared state", async () => {
     await syncNotifications(id);
-    const rows = await prisma.notification.findMany({
+    const all = await prisma.notification.findMany({
       where: { userId: id, truckId: id },
     });
+    // The truck's other required documents were never recorded, so they alert too.
+    expect(all.filter((r) => r.title === "Required document missing")).toHaveLength(3);
+    const rows = all.filter((r) => r.actionUrl === "/compliance?record=" + id);
     expect(rows).toHaveLength(1);
     alertId = rows[0].id;
-    expect(rows[0].actionUrl).toBe("/compliance?record=" + id);
     expect(
       (await notificationAction(req({ action: "read", ids: [alertId] })))
         .status,
@@ -110,7 +112,7 @@ describe.skipIf(!enabled)("workspace persistence and access boundaries", () => {
     await notificationAction(req({ action: "clear", ids: [alertId] }));
     await syncNotifications(id);
     const after = await prisma.notification.findMany({
-      where: { userId: id, truckId: id },
+      where: { userId: id, truckId: id, actionUrl: "/compliance?record=" + id },
     });
     expect(after).toHaveLength(1);
     expect(after[0].isRead).toBe(true);
