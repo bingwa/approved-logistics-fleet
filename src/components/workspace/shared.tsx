@@ -1,6 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  CircleCheck,
+  CircleMinus,
+  Clock3,
+  Inbox,
+  OctagonAlert,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 export const money = (v: unknown) =>
   "KSh " + Number(v || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 });
 export const number = (v: unknown) =>
@@ -107,15 +116,31 @@ export function Empty({
     </div>
   );
 }
-export function Status({ value }: { value: string }) {
-  const tone = ["ACTIVE", "VALID", "COMPLETED", "FULL"].includes(value)
-    ? "good"
-    : ["EXPIRED", "EMERGENCY", "INACTIVE"].includes(value)
-      ? "bad"
-      : ["EXPIRING", "PENDING", "MAINTENANCE", "PARTIAL"].includes(value)
-        ? "warn"
-        : "";
-  return <span className={"status " + tone}>{label(value)}</span>;
+type Tone = "ok" | "warn" | "bad" | "info" | "neutral";
+const tones: Record<string, Tone> = {
+  ACTIVE: "ok", VALID: "ok", COMPLETED: "ok", FULL: "ok", AVAILABLE: "ok",
+  EXPIRING: "warn", PENDING: "warn", MAINTENANCE: "warn", CORRECTIVE: "warn", HIGH: "warn",
+  EXPIRED: "bad", EMERGENCY: "bad", CRITICAL: "bad", MISSING: "bad",
+  SCHEDULED: "info", IN_PROGRESS: "info", ON_DUTY: "info", PREVENTIVE: "info", SERVICE: "info", MEDIUM: "info",
+};
+const toneIcons = {
+  ok: CircleCheck,
+  warn: TriangleAlert,
+  bad: OctagonAlert,
+  info: Clock3,
+  neutral: CircleMinus,
+};
+export const toneOf = (value: string): Tone => tones[value] || "neutral";
+// One status vocabulary for the whole workspace: tone, icon and word together.
+export function Status({ value, text }: { value: string; text?: string }) {
+  const tone = toneOf(value);
+  const Icon = toneIcons[tone];
+  return (
+    <span className="status" data-tone={tone}>
+      <Icon size={14} strokeWidth={2.25} aria-hidden="true" />
+      {text ?? label(value)}
+    </span>
+  );
 }
 export function exportCsv(name: string, columns: string[], rows: unknown[][]) {
   const cell = (value: unknown) => {

@@ -171,7 +171,7 @@ export default function Page() {
       <section className="panel" style={{ marginBottom: 20 }}>
         <div className="panel-heading">
           <h2>Reporting period</h2>
-          <span className="status">CSV &amp; PDF</span>
+          <span className="meta-tag">CSV &amp; PDF</span>
         </div>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           <div className="field" style={{ margin: 0 }}>

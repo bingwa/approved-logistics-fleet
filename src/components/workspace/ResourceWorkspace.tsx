@@ -36,8 +36,7 @@ import {
   date,
   label,
   exportCsv,
-  type RecordRow,
-} from "./shared";
+  type RecordRow, toneOf } from "./shared";
 import { toast } from "sonner";
 export type Kind = "vehicles" | "fuel" | "maintenance" | "compliance";
 const config = {
@@ -279,23 +278,28 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             </div>
             {kind === "compliance" && (
               <div className="metric-row">
-                {["VALID", "EXPIRING", "EXPIRED"].map((s) => (
-                  <div className="metric-tile" key={s}>
-                    <strong>
-                      {loading || error
-                        ? "—"
-                        : records.filter((r) => r.status === s).length}
-                    </strong>
-                    <small>{label(s)}</small>
-                  </div>
-                ))}
+                {["VALID", "EXPIRING", "EXPIRED"].map((s) => {
+                  const count = records.filter((r) => r.status === s).length;
+                  return (
+                    <div
+                      className="metric-tile"
+                      key={s}
+                      data-tone={
+                        !loading && !error && count > 0 ? toneOf(s) : "neutral"
+                      }
+                    >
+                      <strong>{loading || error ? "—" : count}</strong>
+                      <small>{label(s)}</small>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
           <section className="panel">
             <div className="panel-heading">
               <h2>{c.name}</h2>
-              <span className="status">{records.length} on file</span>
+              <span className="meta-tag">{records.length} on file</span>
             </div>
             <div className="record-filters">
               <label className="search-box">

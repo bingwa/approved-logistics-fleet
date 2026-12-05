@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { useData, Loading, Failure, Empty } from "./shared";
+import { useData, Loading, Failure, Empty, Status, read } from "./shared";
 import { toast } from "sonner";
 type Alert = {
   id: string;
@@ -133,13 +133,7 @@ function AlertList({ close }: { close: () => void }) {
               key={a.id}
             >
               <div className="notification-title">
-                <span
-                  className={
-                    "status " + (a.priority === "CRITICAL" ? "bad" : "warn")
-                  }
-                >
-                  {a.priority.toLowerCase()}
-                </span>
+                <Status value={a.priority} />
                 {!a.isRead && (
                   <span className="unread-dot" aria-label="Unread" />
                 )}
@@ -225,12 +219,40 @@ function AlertList({ close }: { close: () => void }) {
   );
 }
 export function WorkspaceAlerts() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false),
+    [unread, setUnread] = useState(0);
+  // The bell carries the unread count; refresh it on load, when the inbox closes and on focus.
+  useEffect(() => {
+    if (open) return;
+    let active = true;
+    const refresh = () =>
+      read<{ notifications: Alert[] }>("/api/notifications")
+        .then((d) => {
+          if (active) setUnread(d.notifications.filter((a) => !a.isRead).length);
+        })
+        .catch(() => {});
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [open]);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button className="icon-action" aria-label="Notifications">
+        <button
+          className="icon-action bell-action"
+          aria-label={
+            unread ? `Notifications, ${unread} unread` : "Notifications"
+          }
+        >
           <Bell size={19} />
+          {unread > 0 && (
+            <span className="bell-count" aria-hidden="true">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
         </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-xl">
