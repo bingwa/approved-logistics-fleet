@@ -8,7 +8,9 @@ import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
   Truck,
+  CarFront,
   UsersRound,
+  FolderOpen,
   Fuel,
   Wrench,
   ShieldCheck,
@@ -17,6 +19,7 @@ import {
   Menu,
   LogOut,
   UserRound,
+  ChevronDown,
   ChevronsUpDown,
   PanelLeftClose,
   PanelLeftOpen,
@@ -36,34 +39,42 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { HeaderSlotContext } from "./PageHeader";
 import { Toaster } from "sonner";
-type NavItem = readonly [string, string, typeof Truck];
-// Grouped by what the user is doing: the fleet itself, the records kept on it, and what they show.
-const groups: Array<{ label: string | null; items: NavItem[] }> = [
-  { label: null, items: [["/dashboard", "Overview", LayoutDashboard]] },
+type NavLink = readonly [string, string, typeof Truck];
+type NavGroup = { id: string; label: string; icon: typeof Truck; items: NavLink[] };
+type NavEntry = { link: NavLink } | { group: NavGroup };
+// Overview and Reports stand alone; the fleet and its records open into their pages.
+const nav: NavEntry[] = [
+  { link: ["/dashboard", "Overview", LayoutDashboard] },
   {
-    label: "Fleet",
-    items: [
-      ["/vehicles", "Vehicles", Truck],
-      ["/drivers", "Drivers", UsersRound],
-    ],
+    group: {
+      id: "fleet",
+      label: "Fleet",
+      icon: Truck,
+      items: [
+        ["/vehicles", "Vehicles", CarFront],
+        ["/drivers", "Drivers", UsersRound],
+      ],
+    },
   },
   {
-    label: "Records",
-    items: [
-      ["/fuel", "Fuel records", Fuel],
-      ["/maintenance", "Maintenance", Wrench],
-      ["/compliance", "Compliance", ShieldCheck],
-    ],
+    group: {
+      id: "records",
+      label: "Records",
+      icon: FolderOpen,
+      items: [
+        ["/fuel", "Fuel records", Fuel],
+        ["/maintenance", "Maintenance", Wrench],
+        ["/compliance", "Compliance", ShieldCheck],
+      ],
+    },
   },
-  {
-    label: "Insights",
-    items: [["/reports", "Reports", ChartNoAxesCombined]],
-  },
-  { label: "Workspace", items: [["/settings", "Settings", Settings]] },
+  { link: ["/reports", "Reports", ChartNoAxesCombined] },
 ];
-const navigation = groups.flatMap((g) => g.items);
+const navigation = nav.flatMap((e) => ("link" in e ? [e.link] : e.group.items));
+const titles: Record<string, string> = { "/settings": "Settings", "/profile": "Your profile" };
 const roleNames: Record<string, string> = {
   ADMIN: "Administrator",
   MANAGER: "Fleet manager",
@@ -71,12 +82,83 @@ const roleNames: Record<string, string> = {
   VIEWER: "Viewer",
   USER: "Team member",
 };
+const isActive = (path: string, href: string) => path === href || path.startsWith(href + "/");
+
+// Collapsed sidebar: a group's pages open beside its icon on hover, focus or click.
+function NavFlyout({ group, path }: { group: NavGroup; path: string }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const byHover = useRef(false);
+  const show = () => {
+    window.clearTimeout(timer.current);
+    byHover.current = true;
+    setOpen(true);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOpen(false), 160);
+  };
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const active = group.items.some(([href]) => isActive(path, href));
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(value) => {
+        byHover.current = false;
+        setOpen(value);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="nav-group-toggle"
+          data-active={active || undefined}
+          aria-label={group.label}
+          onMouseEnter={show}
+          onMouseLeave={hide}
+        >
+          <group.icon size={19} aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="right"
+        align="start"
+        sideOffset={14}
+        className="nav-flyout"
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        // Hover only reveals the pages; keyboard and click users get focus inside.
+        onOpenAutoFocus={(e) => {
+          if (byHover.current) e.preventDefault();
+        }}
+      >
+        <p className="nav-flyout-label">{group.label}</p>
+        {group.items.map(([href, label, Icon]) => (
+          <Link
+            key={href}
+            href={href}
+            className="nav-flyout-link"
+            aria-current={isActive(path, href) ? "page" : undefined}
+            onClick={() => setOpen(false)}
+          >
+            <Icon size={17} aria-hidden="true" />
+            {label}
+          </Link>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const contentRef = useRef<HTMLElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [backSlot, setBackSlot] = useState<HTMLElement | null>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -91,6 +173,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 });
     setOpen(false);
+    // The group holding the current page opens; groups the user opened stay open.
+    const current = nav.find(
+      (e) => "group" in e && e.group.items.some(([href]) => isActive(path, href)),
+    );
+    if (current && "group" in current)
+      setOpenGroups((g) => ({ ...g, [current.group.id]: true }));
   }, [path]);
   const { data: session } = useSession();
   const userName = session?.user?.name || "Your account";
@@ -113,7 +201,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }
   const title =
-    navigation.find((item) => path.startsWith(item[0]))?.[1] || "Your profile";
+    navigation.find(([href]) => isActive(path, href))?.[1] || titles[path] || "Your profile";
   const profileMenu = (collapsed: boolean, location: "desktop" | "mobile") => (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -122,7 +210,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           className="user-card"
           aria-label={`Account menu for ${userName}`}
           title={collapsed ? `${userName} · ${userRole}` : undefined}
-          data-active={path === "/profile" ? "true" : undefined}
+          data-active={path === "/profile" || path === "/settings" ? "true" : undefined}
         >
           <span className="avatar" aria-hidden="true">
             {userInitials}
@@ -169,6 +257,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+  const navLink = ([href, label, Icon]: NavLink, collapsed: boolean, sub = false) => (
+    <Link
+      key={href}
+      href={href}
+      className={sub ? "nav-sublink" : undefined}
+      aria-current={isActive(path, href) ? "page" : undefined}
+      title={collapsed ? label : undefined}
+      onClick={() => setOpen(false)}
+    >
+      <Icon size={sub ? 17 : 19} aria-hidden="true" />
+      <span className="nav-label-text">{label}</span>
+    </Link>
+  );
   const renderSidebar = (collapsed: boolean, location: "desktop" | "mobile") => (
     <>
       <div className="sidebar-brand-row">
@@ -188,34 +289,43 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </div>
       <nav id={`main-navigation-${location}`} aria-label="Main navigation">
-        {groups.map((group) => (
-          <div className="nav-group" key={group.label || "home"}>
-            {group.label && (
-              <p className="nav-group-label" aria-hidden={collapsed || undefined}>
-                {group.label}
-              </p>
-            )}
-            {group.items.map(([href, label, Icon]) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={path.startsWith(href) ? "page" : undefined}
-                title={collapsed ? label : undefined}
-                onClick={() => setOpen(false)}
+        {nav.map((entry) => {
+          if ("link" in entry) return navLink(entry.link, collapsed);
+          const group = entry.group;
+          if (collapsed && location === "desktop")
+            return <NavFlyout key={group.id} group={group} path={path} />;
+          const expanded = !!openGroups[group.id];
+          const active = group.items.some(([href]) => isActive(path, href));
+          const listId = `nav-${group.id}-${location}`;
+          return (
+            <div className="nav-group" key={group.id} data-open={expanded || undefined}>
+              <button
+                type="button"
+                className="nav-group-toggle"
+                data-active={active || undefined}
+                aria-expanded={expanded}
+                aria-controls={listId}
+                onClick={() =>
+                  setOpenGroups((g) => ({ ...g, [group.id]: !g[group.id] }))
+                }
               >
-                <Icon size={19} aria-hidden="true" />
-                <span className="nav-label-text">{label}</span>
-              </Link>
-            ))}
-          </div>
-        ))}
+                <group.icon size={19} aria-hidden="true" />
+                <span className="nav-label-text">{group.label}</span>
+                <ChevronDown size={16} className="nav-chevron" aria-hidden="true" />
+              </button>
+              <div className="nav-group-items" id={listId} inert={!expanded}>
+                <div>{group.items.map((item) => navLink(item, collapsed, true))}</div>
+              </div>
+            </div>
+          );
+        })}
       </nav>
       <div className="sidebar-bottom">{profileMenu(collapsed, location)}</div>
     </>
   );
   return (
     <HeaderSlotContext.Provider
-      value={{ subtitle: subtitleSlot, actions: actionsSlot }}
+      value={{ back: backSlot, subtitle: subtitleSlot, actions: actionsSlot }}
     >
       <div className="app-canvas">
         <WorkspacePreferences />
@@ -245,6 +355,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   {renderSidebar(false, "mobile")}
                 </SheetContent>
               </Sheet>
+              <div className="header-back" ref={setBackSlot} />
               <div className="header-titles">
                 <h1>{title}</h1>
                 <p className="header-subtitle" ref={setSubtitleSlot} />

@@ -3,7 +3,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   ChevronDown,
   Fuel,
@@ -73,13 +72,10 @@ export function VehicleProfile({ id }: { id: string }) {
   const v = truck.data?.truck;
   const header = (
     <PageHeader
+      back={{ href: "/vehicles", label: "Back to all vehicles" }}
       subtitle={v ? `${v.registration} · ${[v.make, v.model].join(" ")}` : "Vehicle profile"}
       actions={
         <>
-          <Link className="secondary-action" href="/vehicles" aria-label="All vehicles">
-            <ArrowLeft size={15} />
-            <span className="action-label">All vehicles</span>
-          </Link>
           {canAdd && v && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>

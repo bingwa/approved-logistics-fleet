@@ -668,22 +668,23 @@ export function ActivityForm({
         </div>
       )}
       <div className="wizard-footer">
-        <span className="muted small">Step {step + 1} of 3</span>
+        {step > 0 ? (
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={busy}
+            onClick={() => {
+              setStep(step - 1);
+              setError("");
+            }}
+          >
+            <ArrowLeft size={15} />
+            Back
+          </button>
+        ) : (
+          <span />
+        )}
         <div>
-          {step > 0 && (
-            <button
-              type="button"
-              className="secondary-action"
-              disabled={busy}
-              onClick={() => {
-                setStep(step - 1);
-                setError("");
-              }}
-            >
-              <ArrowLeft size={15} />
-              Back
-            </button>
-          )}
           <button type="submit" className="primary-action" disabled={busy}>
             {busy ? (
               <Loader2 className="spin" size={16} />

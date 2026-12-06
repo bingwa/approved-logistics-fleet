@@ -326,18 +326,20 @@ function DriverEditor({
         </div>
       )}
       <div className="wizard-footer">
-        <span />
+        {step > 0 ? (
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={busy}
+            onClick={() => setStep(step - 1)}
+          >
+            <ArrowLeft size={15} />
+            Back
+          </button>
+        ) : (
+          <span />
+        )}
         <div>
-          {step > 0 && (
-            <button
-              type="button"
-              className="secondary-action"
-              disabled={busy}
-              onClick={() => setStep(step - 1)}
-            >
-              Back
-            </button>
-          )}
           <button className="primary-action" disabled={busy}>
             {busy ? (
               <Loader2 size={16} className="spin" />
@@ -382,14 +384,9 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
               (data.drivers.length === 1 ? " driver" : " drivers") +
               " · contacts, licences and assignments"
         }
+        back={detail ? { href: "/drivers", label: "Back to all drivers" } : undefined}
         actions={
           <>
-            {detail && (
-              <Link className="secondary-action" href="/drivers" aria-label="All drivers">
-                <ArrowLeft size={15} />
-                <span className="action-label">All drivers</span>
-              </Link>
-            )}
             {data.canManage && (
               <button
                 className="primary-action"
