@@ -24,6 +24,8 @@ import { VehicleForm } from "./VehicleForm";
 import { FormDialog } from "./FormDialog";
 import { VoidRecord } from "./VoidRecord";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { PHONE_QUERY, useMediaQuery } from "@/components/ui/use-media-query";
 import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
 import { FleetOverview, FuelOverview, ServiceOverview } from "./ModuleOverview";
 import Link from "next/link";
@@ -109,6 +111,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const coverageOf = new Map(
     (coverage.data?.vehicles || []).map((v) => [v.truckId, v]),
   );
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const [prefill, setPrefill] = useState<{ vehicle?: string; type?: string }>(
     {},
   );
@@ -282,6 +285,175 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               ["Expires", date(chosen.expiryDate)],
               ["Authority", chosen.issuingAuthority],
             ];
+  // On a phone the details open over the list in a bottom sheet; wider screens keep the rail.
+  const detailsPanel = (
+          <section className="panel">
+            {chosen && !loading && !error ? (
+              <>
+                <div className="panel-heading">
+                  <span className="detail-icon">
+                    <c.icon size={18} />
+                  </span>
+                  <Status value={state(chosen)} />
+                </div>
+                <h2 className="detail-title">
+                  <span className="plate plate-lg">
+                    {chosen.registration || chosen.truck?.registration}
+                  </span>
+                </h2>
+                <dl className="details-grid">
+                  {fields.map(([title, value]) => (
+                    <div key={title}>
+                      <dt>{title}</dt>
+                      <dd>{String(value ?? "Not recorded")}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {(chosen.notes || chosen.description) && (
+                  <>
+                    <hr className="section-rule" />
+                    <p className="muted small">Notes</p>
+                    <p
+                      className="small"
+                      style={{
+                        marginTop: 8,
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {chosen.notes || chosen.description}
+                    </p>
+                  </>
+                )}
+                <hr className="section-rule" />
+                {kind === "vehicles" && (
+                  <Link
+                    className="secondary-action rail-action"
+                    href={"/vehicles/" + chosen.id}
+                  >
+                    Open vehicle profile <ArrowUpRight size={14} />
+                  </Link>
+                )}
+                {kind === "vehicles" && canManage && (
+                  <button
+                    type="button"
+                    className="secondary-action rail-action"
+                    onClick={() => setEditingVehicle(chosen)}
+                  >
+                    <Pencil size={14} aria-hidden="true" />
+                    Edit vehicle
+                  </button>
+                )}
+                {(chosen.documentUrl || chosen.receiptUrl) && (
+                  <a
+                    className="secondary-action"
+                    style={{ marginBottom: 18 }}
+                    href={chosen.documentUrl || chosen.receiptUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Download size={14} />
+                    Open attachment
+                  </a>
+                )}
+                {kind === "compliance" && chosen.current === false ? (
+                  <div className="detail-item">
+                    <span className="detail-icon">
+                      <History size={16} />
+                    </span>
+                    <div>
+                      <strong>Replaced by a newer document</strong>
+                      <small>Kept as history. It no longer affects coverage.</small>
+                    </div>
+                  </div>
+                ) : kind === "compliance" &&
+                  (chosen.status === "EXPIRED" || chosen.status === "EXPIRING") ? (
+                  <div className="renew-item" data-tone={toneOf(chosen.status)}>
+                    <strong>
+                      {chosen.status === "EXPIRED"
+                        ? "Expired · " + daysBetween(chosen.expiryDate) + " overdue"
+                        : "Expires in " + daysBetween(chosen.expiryDate)}
+                    </strong>
+                    <small>
+                      {chosen.truck?.registration} is not covered for{" "}
+                      {DOCUMENT_LABELS[chosen.documentType as RequiredDocument] ||
+                        label(chosen.documentType)}{" "}
+                      {chosen.status === "EXPIRED"
+                        ? "until it is renewed."
+                        : "after this date."}
+                    </small>
+                    {canAdd && (
+                      <button
+                        className="primary-action"
+                        onClick={() => {
+                          setPrefill({
+                            vehicle: chosen.truck?.id,
+                            type: chosen.documentType,
+                          });
+                          setOpen(true);
+                        }}
+                      >
+                        <RotateCw size={15} />
+                        Record renewal
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                <div className="detail-item">
+                  <span className="detail-icon">
+                    <Check size={16} />
+                  </span>
+                  <div>
+                    <strong>Saved to fleet history</strong>
+                    <small>
+                      {kind === "vehicles"
+                        ? "Ready for fuel and service records"
+                        : "Included in your reports and exports"}
+                    </small>
+                  </div>
+                </div>
+                )}
+                {kind !== "vehicles" && canManage && (
+                  <div className="rail-manage">
+                    {kind === "fuel" && !isLatestFill(chosen) ? (
+                      <small>
+                        Only the latest fill-up for {chosen.truck?.registration} can be
+                        voided, because later fills depend on its odometer.
+                      </small>
+                    ) : (
+                      <VoidRecord
+                        kind={kind}
+                        id={chosen.id}
+                        label={
+                          kind === "fuel"
+                            ? "this fill-up"
+                            : kind === "maintenance"
+                              ? "this service record"
+                              : "this document"
+                        }
+                        onVoided={() => {
+                          setSelected(null);
+                          reload();
+                          coverage.reload();
+                          fleet.reload();
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <Empty
+                title={selected ? "Record unavailable" : "Details at a glance"}
+                text={
+                  selected
+                    ? "This record is missing or hidden by your filters. Choose another record or clear the filters."
+                    : "Choose a record to see its full details here."
+                }
+              />
+            )}
+          </section>
+  );
   return (
     <>
       <PageHeader
@@ -530,9 +702,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                         <td>
                           {kind === "vehicles" ? (
                             <Link
-                              className="icon-action"
-                              style={{ width: 30, height: 30 }}
-                              href={"/vehicles/" + r.id}
+                              className="icon-action row-action"
+                                href={"/vehicles/" + r.id}
                               aria-label={"Open vehicle profile for " + r.registration}
                               onClick={(e) => e.stopPropagation()}
                             >
@@ -540,8 +711,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                             </Link>
                           ) : (
                           <button
-                            className="icon-action"
-                            style={{ width: 30, height: 30 }}
+                            className="icon-action row-action"
                             aria-label={
                               "View details for " +
                               (r.registration || r.truck?.registration) +
@@ -579,172 +749,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           <div className="rail-label">
             Record details <small>{chosen ? "Selected" : "No selection"}</small>
           </div>
-          <section className="panel">
-            {chosen && !loading && !error ? (
-              <>
-                <div className="panel-heading">
-                  <span className="detail-icon">
-                    <c.icon size={18} />
-                  </span>
-                  <Status value={state(chosen)} />
-                </div>
-                <h2 className="detail-title">
-                  <span className="plate plate-lg">
-                    {chosen.registration || chosen.truck?.registration}
-                  </span>
-                </h2>
-                <dl className="details-grid">
-                  {fields.map(([title, value]) => (
-                    <div key={title}>
-                      <dt>{title}</dt>
-                      <dd>{String(value ?? "Not recorded")}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {(chosen.notes || chosen.description) && (
-                  <>
-                    <hr className="section-rule" />
-                    <p className="muted small">Notes</p>
-                    <p
-                      className="small"
-                      style={{
-                        marginTop: 8,
-                        whiteSpace: "pre-wrap",
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {chosen.notes || chosen.description}
-                    </p>
-                  </>
-                )}
-                <hr className="section-rule" />
-                {kind === "vehicles" && (
-                  <Link
-                    className="secondary-action rail-action"
-                    href={"/vehicles/" + chosen.id}
-                  >
-                    Open vehicle profile <ArrowUpRight size={14} />
-                  </Link>
-                )}
-                {kind === "vehicles" && canManage && (
-                  <button
-                    type="button"
-                    className="secondary-action rail-action"
-                    onClick={() => setEditingVehicle(chosen)}
-                  >
-                    <Pencil size={14} aria-hidden="true" />
-                    Edit vehicle
-                  </button>
-                )}
-                {(chosen.documentUrl || chosen.receiptUrl) && (
-                  <a
-                    className="secondary-action"
-                    style={{ marginBottom: 18 }}
-                    href={chosen.documentUrl || chosen.receiptUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Download size={14} />
-                    Open attachment
-                  </a>
-                )}
-                {kind === "compliance" && chosen.current === false ? (
-                  <div className="detail-item">
-                    <span className="detail-icon">
-                      <History size={16} />
-                    </span>
-                    <div>
-                      <strong>Replaced by a newer document</strong>
-                      <small>Kept as history. It no longer affects coverage.</small>
-                    </div>
-                  </div>
-                ) : kind === "compliance" &&
-                  (chosen.status === "EXPIRED" || chosen.status === "EXPIRING") ? (
-                  <div className="renew-item" data-tone={toneOf(chosen.status)}>
-                    <strong>
-                      {chosen.status === "EXPIRED"
-                        ? "Expired · " + daysBetween(chosen.expiryDate) + " overdue"
-                        : "Expires in " + daysBetween(chosen.expiryDate)}
-                    </strong>
-                    <small>
-                      {chosen.truck?.registration} is not covered for{" "}
-                      {DOCUMENT_LABELS[chosen.documentType as RequiredDocument] ||
-                        label(chosen.documentType)}{" "}
-                      {chosen.status === "EXPIRED"
-                        ? "until it is renewed."
-                        : "after this date."}
-                    </small>
-                    {canAdd && (
-                      <button
-                        className="primary-action"
-                        onClick={() => {
-                          setPrefill({
-                            vehicle: chosen.truck?.id,
-                            type: chosen.documentType,
-                          });
-                          setOpen(true);
-                        }}
-                      >
-                        <RotateCw size={15} />
-                        Record renewal
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                <div className="detail-item">
-                  <span className="detail-icon">
-                    <Check size={16} />
-                  </span>
-                  <div>
-                    <strong>Saved to fleet history</strong>
-                    <small>
-                      {kind === "vehicles"
-                        ? "Ready for fuel and service records"
-                        : "Included in your reports and exports"}
-                    </small>
-                  </div>
-                </div>
-                )}
-                {kind !== "vehicles" && canManage && (
-                  <div className="rail-manage">
-                    {kind === "fuel" && !isLatestFill(chosen) ? (
-                      <small>
-                        Only the latest fill-up for {chosen.truck?.registration} can be
-                        voided, because later fills depend on its odometer.
-                      </small>
-                    ) : (
-                      <VoidRecord
-                        kind={kind}
-                        id={chosen.id}
-                        label={
-                          kind === "fuel"
-                            ? "this fill-up"
-                            : kind === "maintenance"
-                              ? "this service record"
-                              : "this document"
-                        }
-                        onVoided={() => {
-                          setSelected(null);
-                          reload();
-                          coverage.reload();
-                          fleet.reload();
-                        }}
-                      />
-                    )}
-                  </div>
-                )}
-              </>
-            ) : (
-              <Empty
-                title={selected ? "Record unavailable" : "Details at a glance"}
-                text={
-                  selected
-                    ? "This record is missing or hidden by your filters. Choose another record or clear the filters."
-                    : "Choose a record to see its full details here."
-                }
-              />
-            )}
-          </section>
+          {!isPhone && detailsPanel}
           <p className="rail-note">
             <FileText size={13} style={{ display: "inline", marginRight: 5 }} />
             {kind === "fuel"
@@ -755,6 +760,20 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           </p>
         </aside>
       </div>
+      <Sheet
+        open={isPhone && !!selected && !!chosen}
+        onOpenChange={(value) => {
+          if (!value) setSelected(null);
+        }}
+      >
+        <SheetContent side="bottom" className="record-sheet" aria-describedby={undefined}>
+          <SheetTitle className="sr-only">
+            {c.singular[0].toUpperCase() + c.singular.slice(1)} details
+          </SheetTitle>
+          <span className="sheet-handle" aria-hidden="true" />
+          {detailsPanel}
+        </SheetContent>
+      </Sheet>
       <FormDialog
         open={!!editingVehicle}
         onClose={() => setEditingVehicle(null)}

@@ -21,6 +21,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Content runs under the notch with safe-area padding; the keyboard shrinks the page so
+  // a form's sticky save button stays above it.
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
   themeColor: '#ffffff',
   colorScheme: 'light',
 }

@@ -15,7 +15,10 @@ import {
   ArrowLeft,
   Check,
   Paperclip,
+  Camera,
+  X,
 } from "lucide-react";
+import { compressImage } from "@/lib/compress-image";
 import {
   useData,
   Loading,
@@ -68,7 +71,17 @@ export function ActivityForm({
     [touched, setTouched] = useState(false),
     [stage, setStage] = useState(""),
     [full, setFull] = useState(false),
-    [file, setFile] = useState<File | null>(null);
+    [file, setFile] = useState<File | null>(null),
+    [preparing, setPreparing] = useState(false);
+  // Photos are shrunk on the device before they are kept, so the upload is small on mobile data.
+  const pickFile = async (input: HTMLInputElement) => {
+    const picked = input.files?.[0] || null;
+    input.value = "";
+    if (!picked) return;
+    setPreparing(true);
+    setFile(await compressImage(picked));
+    setPreparing(false);
+  };
   const [values, setValues] = useState<Record<string, string>>({
     truckId: initialVehicle || "",
     when: kind === "fuel" ? nowLocal() : nowLocal().slice(0, 10),
@@ -697,19 +710,60 @@ export function ActivityForm({
               </p>
             )}
             <div className="attachment-field">
-              <label htmlFor="activity-file">
-                <Paperclip size={16} />
-                Attachment · optional
-              </label>
-              <input
-                id="activity-file"
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                disabled={busy}
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-              />
-              <small>
-                {file?.name || "PDF, JPG, PNG or Word · up to 10 MB"}
+              <span className="attachment-title" id="attachment-title">
+                <Paperclip size={16} aria-hidden="true" />
+                {kind === "fuel" ? "Receipt" : kind === "compliance" ? "Document copy" : "Invoice or job card"}{" "}
+                · optional
+              </span>
+              {file ? (
+                <div className="attachment-chosen">
+                  <span>
+                    <strong>{file.name}</strong>
+                    <small>{(file.size / 1024 / 1024).toFixed(1)} MB</small>
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-action"
+                    aria-label={"Remove " + file.name}
+                    disabled={busy}
+                    onClick={() => setFile(null)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ) : (
+                <div className="attachment-actions" role="group" aria-labelledby="attachment-title">
+                  {/* Opens the rear camera on phones; hidden where there is no touch screen. */}
+                  <label className="secondary-action attachment-camera">
+                    <Camera size={16} aria-hidden="true" />
+                    Take photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      disabled={busy || preparing}
+                      onChange={(e) => pickFile(e.currentTarget)}
+                    />
+                  </label>
+                  <label className="secondary-action">
+                    <Paperclip size={16} aria-hidden="true" />
+                    Choose file
+                    <input
+                      id="activity-file"
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,image/jpeg,image/png"
+                      className="sr-only"
+                      disabled={busy || preparing}
+                      onChange={(e) => pickFile(e.currentTarget)}
+                    />
+                  </label>
+                </div>
+              )}
+              <small aria-live="polite">
+                {preparing
+                  ? "Preparing photo…"
+                  : "Photo, PDF or Word · up to 10 MB. Photos are reduced before upload."}
               </small>
             </div>
             <div className="cost-summary">
@@ -763,7 +817,7 @@ export function ActivityForm({
           <span />
         )}
         <div>
-          <button type="submit" className="primary-action" disabled={busy}>
+          <button type="submit" className="primary-action" disabled={busy || preparing}>
             {busy ? (
               <Loader2 className="spin" size={16} />
             ) : step === 2 ? (

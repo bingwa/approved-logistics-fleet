@@ -4609,3 +4609,276 @@ html[data-motion="reduced"] .nav-chevron {
   color: var(--ink-3);
   font-size: var(--text-meta);
 }
+
+/* ===== Adapt: phones are the clerk's and driver's desk. Thumb reach, real touch targets, light uploads ===== */
+.attachment-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+.attachment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.attachment-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+.attachment-actions label:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.attachment-actions label:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* The camera shortcut only makes sense where there is a camera to hand. */
+.attachment-camera {
+  display: none !important;
+}
+.attachment-chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.attachment-chosen > span {
+  display: grid;
+  min-width: 0;
+}
+.attachment-chosen strong {
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.attachment-chosen small {
+  margin: 0;
+}
+.row-action {
+  width: 32px;
+  height: 32px;
+}
+
+/* Record details on a phone: a bottom sheet over the list, not a rail far below it. */
+.record-sheet {
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 0 !important;
+  padding: 10px 0 max(16px, env(safe-area-inset-bottom));
+  border: 0 !important;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface) !important;
+  box-shadow: 0 -12px 32px -12px rgb(21 30 47 / 0.3) !important;
+}
+.record-sheet > .panel {
+  margin: 0;
+  padding: 8px 20px 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.record-sheet > button:last-child {
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.record-sheet > .panel > .panel-heading:first-child {
+  padding-right: 52px;
+}
+.record-sheet .details-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4) var(--space-3);
+}
+.sheet-handle {
+  justify-self: center;
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: var(--border-strong, var(--border));
+}
+
+/* Touch screens get 44px targets whatever the width: tablets and touch laptops included. */
+@media (pointer: coarse) {
+  .attachment-camera {
+    display: inline-flex !important;
+  }
+  .icon-action,
+  .row-action,
+  .header-right > .icon-action,
+  .mobile-menu {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .text-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .primary-action,
+  .secondary-action,
+  .danger-action,
+  .filter-select,
+  .search-box,
+  .field input,
+  .field select {
+    min-height: 44px;
+  }
+  .economy-vehicle,
+  .period-select,
+  .back-action,
+  .cost-ledger a,
+  .segmented button {
+    min-height: 44px;
+  }
+  .back-action {
+    min-width: 44px;
+  }
+  /* Inline links inside dense rows get a larger invisible hit area instead of taller rows. */
+  .plate-link,
+  .coverage-open {
+    position: relative;
+  }
+  .plate-link::after,
+  .coverage-open::after {
+    content: "";
+    position: absolute;
+    inset: -14px -6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .mobile-menu {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+  .workspace-header {
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+  .workspace-content {
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+
+  /* The page's main action sits where the thumb already is, and says what it does. */
+  .header-actions .secondary-action {
+    width: 44px;
+  }
+  .header-actions .primary-action {
+    position: fixed;
+    z-index: 40;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    width: auto;
+    min-height: 52px;
+    padding: 0 20px 0 16px;
+    border-radius: 16px;
+    box-shadow:
+      0 10px 24px -8px rgb(44 92 210 / 0.6),
+      0 2px 6px rgb(21 30 47 / 0.18);
+  }
+  .header-actions .primary-action .action-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .header-actions .primary-action .action-chevron {
+    display: none;
+  }
+  .app-frame:has(.header-actions .primary-action) .workspace-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  /* With the details in a sheet, the rail keeps only its note. */
+  .content-rail > .rail-label {
+    display: none;
+  }
+
+  /* Figures read as rows on a narrow screen, so a number never breaks across lines. */
+  .metric-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .metric-tile {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 48px;
+    padding: 10px 14px;
+    border-radius: 12px;
+  }
+  .metric-tile strong {
+    font-size: var(--text-heading);
+    white-space: nowrap;
+  }
+  .metric-tile small {
+    margin: 0;
+    font-size: var(--text-label);
+  }
+
+  /* Forms rise from the bottom edge and keep their save button in reach above the keyboard. */
+  [data-slot="dialog-content"] {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: 100% !important;
+    max-height: 92dvh;
+    translate: none;
+    padding: 22px max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    border-radius: 20px 20px 0 0;
+  }
+  [data-slot="dialog-content"][data-state="open"] {
+    animation: workspace-sheet-bottom-enter 260ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+  [data-slot="dialog-content"][data-state="closed"] {
+    animation: workspace-sheet-bottom-exit 190ms ease-in both;
+  }
+  [data-slot="dialog-content"]:has(.wizard-footer) {
+    padding-bottom: 0;
+  }
+  [data-slot="dialog-content"] .wizard-footer {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    margin: 0 calc(-1 * max(20px, env(safe-area-inset-right))) 0 calc(-1 * max(20px, env(safe-area-inset-left)));
+    padding: 12px max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  [data-slot="dialog-content"] .wizard-footer > div {
+    flex: 1;
+  }
+  [data-slot="dialog-content"] .wizard-footer .primary-action {
+    width: 100%;
+    min-height: 48px;
+  }
+}
