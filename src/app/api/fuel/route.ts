@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
+import { withSerializableRetry } from '@/lib/serializable'
 import { Prisma } from '@prisma/client'
 import { fuelSchema } from '@/lib/fuel'
 
@@ -10,6 +11,7 @@ export async function GET() {
   try {
     if (!await getAppSession()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const fuelRecords = await prisma.fuelRecord.findMany({
+      where: { voidedAt: null },
       include: { truck: { select: { registration: true, make: true, model: true } } },
       orderBy: { date: 'desc' },
     })
@@ -36,21 +38,21 @@ export async function POST(request: NextRequest) {
     if (input.date > new Date() || input.odometerReading < input.previousOdometer) {
       return NextResponse.json({ error: 'Invalid date or odometer sequence' }, { status: 400 })
     }
-    const fuelRecord = await prisma.$transaction(async tx => {
+    const fuelRecord = await withSerializableRetry(() => prisma.$transaction(async tx => {
       const truck = await tx.truck.findUnique({ where: { id: input.truckId } })
       if (!truck || truck.status !== 'ACTIVE') throw new FuelConflict('Select an active vehicle')
       if (input.previousOdometer !== truck.currentMileage) throw new FuelConflict('Mileage changed. Refresh the vehicle and try again.')
-      const latest = await tx.fuelRecord.findFirst({ where: { truckId: truck.id }, orderBy: { date: 'desc' } })
+      const latest = await tx.fuelRecord.findFirst({ where: { truckId: truck.id, voidedAt: null }, orderBy: { date: 'desc' } })
       if (latest && input.date <= latest.date) throw new FuelConflict('Fuel entries must follow the latest recorded date')
       let efficiencyDistance: number | null = null
       let efficiencyLiters: number | null = null
       if (input.fullTank) {
         const baseline = await tx.fuelRecord.findFirst({
-          where: { truckId: truck.id, fullTank: true }, orderBy: { date: 'desc' },
+          where: { truckId: truck.id, fullTank: true, voidedAt: null }, orderBy: { date: 'desc' },
         })
         if (baseline) {
           const partial = await tx.fuelRecord.aggregate({
-            where: { truckId: truck.id, date: { gt: baseline.date } }, _sum: { liters: true },
+            where: { truckId: truck.id, voidedAt: null, date: { gt: baseline.date } }, _sum: { liters: true },
           })
           const distance = input.odometerReading - baseline.odometerReading
           if (distance > 0) {
@@ -74,7 +76,7 @@ export async function POST(request: NextRequest) {
           efficiencyKmpl: efficiencyDistance && efficiencyLiters ? efficiencyDistance / efficiencyLiters : null,
         },
       })
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }))
     return NextResponse.json({ success: true, fuelRecordId: fuelRecord.id }, { status: 201 })
   } catch (error) {
     if (error instanceof FuelConflict) return NextResponse.json({ error: error.message }, { status: 409 })

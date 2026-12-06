@@ -16,8 +16,9 @@ export async function GET() {
     console.log('📊 Fetching trucks from database...')
 
     const trucks = await prisma.truck.findMany({
+      // Every vehicle still in the fleet; decommissioned ones leave the register.
       where: {
-        status: 'ACTIVE'
+        status: { not: 'DECOMMISSIONED' }
       },
       select: {
         id: true,

@@ -26,6 +26,7 @@ import {
   type RecordRow,
 } from "./shared";
 import { ActivityForm } from "./ActivityForm";
+import { FormDialog } from "./FormDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
   DropdownMenu,
@@ -35,13 +36,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Coverage } from "./ComplianceCoverage";
 import { DOCUMENT_LABELS } from "@/lib/compliance";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { toast } from "sonner";
 export function Overview() {
   const { data: session } = useSession();
@@ -481,38 +475,31 @@ export function Overview() {
           </section>
         </div>
       </div>
-      <Dialog
+      <FormDialog
         open={!!kind}
-        onOpenChange={(v) => {
-          if (!v && !busy) setKind(null);
-        }}
+        onClose={() => setKind(null)}
+        busy={busy}
+        noun={kind === "fuel" ? "fill-up" : kind === "maintenance" ? "service record" : "document"}
+        title={
+          kind === "fuel" ? "Record a fill-up" : kind === "maintenance" ? "Log a service" : "Add a compliance document"
+        }
+        description="Enter the details, review and save to your fleet history."
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {kind === "fuel"
-                ? "Record a fill-up"
-                : kind === "maintenance"
-                  ? "Log a service"
-                  : "Add a certificate"}
-            </DialogTitle>
-            <DialogDescription>
-              Enter the details, review and save to your fleet history.
-            </DialogDescription>
-          </DialogHeader>
-          {kind && (
+        {(markDirty) =>
+          kind && (
             <ActivityForm
               kind={kind}
               onBusyChange={setBusy}
+              onDirtyChange={markDirty}
               onSuccess={() => {
                 setKind(null);
                 setVersion((v) => v + 1);
                 toast.success("Record saved");
               }}
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      </FormDialog>
     </>
   );
 }

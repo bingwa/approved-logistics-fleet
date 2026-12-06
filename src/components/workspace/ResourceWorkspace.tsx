@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useSession } from "next-auth/react";
 import {
@@ -14,19 +14,15 @@ import {
   Fuel,
   Wrench,
   ShieldCheck,
+  Pencil,
   RotateCw,
   History,
 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { ActivityForm } from "./ActivityForm";
 
 import { VehicleForm } from "./VehicleForm";
+import { FormDialog } from "./FormDialog";
+import { VoidRecord } from "./VoidRecord";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
 import { FleetOverview, FuelOverview, ServiceOverview } from "./ModuleOverview";
@@ -93,6 +89,8 @@ const daysBetween = (v: unknown) => {
 };
 export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const detailsRef = useRef<HTMLElement>(null);
   const c = config[kind],
     { data, error, loading, reload } = useData<Record<string, RecordRow[]>>(
@@ -140,6 +138,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     kind === "vehicles"
       ? ["ADMIN", "MANAGER"].includes(session?.user.role || "")
       : !!session && session.user.role !== "VIEWER";
+  const canManage = ["ADMIN", "MANAGER"].includes(session?.user.role || "");
+  const [editingVehicle, setEditingVehicle] = useState<RecordRow | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
   const records = data?.[c.key] || [];
   const state = (r: RecordRow) =>
     kind === "fuel"
@@ -173,6 +174,14 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  // A fill can be voided only while no later fill on the same vehicle depends on it.
+  const isLatestFill = (r: RecordRow) =>
+    !records.some(
+      (o) =>
+        o.id !== r.id &&
+        (o.truckId || o.truck?.id) === (r.truckId || r.truck?.id) &&
+        new Date(String(o.date)).getTime() > new Date(String(r.date)).getTime(),
+    );
   const chosen = selected
     ? filtered.find((r) => r.id === selected)
     : filtered[0];
@@ -218,8 +227,18 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               money(r.cost),
             ];
   }
-  function success() {
+  // Closing a form forgets its prefill and drops ?new=1, so a reload shows the page, not the form.
+  function closeForm() {
     setOpen(false);
+    setPrefill({});
+    if (params.get("new")) {
+      const next = new URLSearchParams(params.toString());
+      next.delete("new");
+      router.replace(pathname + (next.size ? "?" + next : ""), { scroll: false });
+    }
+  }
+  function success() {
+    closeForm();
     reload();
     coverage.reload();
     toast.success(kind === "vehicles" ? "Vehicle added" : "Record saved");
@@ -607,6 +626,16 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                     Open vehicle profile <ArrowUpRight size={14} />
                   </Link>
                 )}
+                {kind === "vehicles" && canManage && (
+                  <button
+                    type="button"
+                    className="secondary-action rail-action"
+                    onClick={() => setEditingVehicle(chosen)}
+                  >
+                    <Pencil size={14} aria-hidden="true" />
+                    Edit vehicle
+                  </button>
+                )}
                 {(chosen.documentUrl || chosen.receiptUrl) && (
                   <a
                     className="secondary-action"
@@ -676,6 +705,34 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   </div>
                 </div>
                 )}
+                {kind !== "vehicles" && canManage && (
+                  <div className="rail-manage">
+                    {kind === "fuel" && !isLatestFill(chosen) ? (
+                      <small>
+                        Only the latest fill-up for {chosen.truck?.registration} can be
+                        voided, because later fills depend on its odometer.
+                      </small>
+                    ) : (
+                      <VoidRecord
+                        kind={kind}
+                        id={chosen.id}
+                        label={
+                          kind === "fuel"
+                            ? "this fill-up"
+                            : kind === "maintenance"
+                              ? "this service record"
+                              : "this document"
+                        }
+                        onVoided={() => {
+                          setSelected(null);
+                          reload();
+                          coverage.reload();
+                          fleet.reload();
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
               </>
             ) : (
               <Empty
@@ -698,41 +755,61 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           </p>
         </aside>
       </div>
-      <Dialog
-        open={open}
-        onOpenChange={(value) => {
-          if (saving) return;
-          setOpen(value);
-          if (!value) setPrefill({});
-        }}
+      <FormDialog
+        open={!!editingVehicle}
+        onClose={() => setEditingVehicle(null)}
+        busy={editBusy}
+        noun="change"
+        title={"Edit " + (editingVehicle?.registration || "vehicle")}
+        description="Correct the details, change the type, or take the vehicle off the road."
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {prefill.type && kind === "compliance"
-                ? "Record " +
-                  (DOCUMENT_LABELS[prefill.type as RequiredDocument] || "document")
-                : "Add " + c.singular}
-            </DialogTitle>
-            <DialogDescription>
-              {kind === "vehicles"
-                ? "Start with the vehicle and its current odometer."
-                : "Capture the details once. Keep a reliable fleet history."}
-            </DialogDescription>
-          </DialogHeader>
-          {kind === "vehicles" ? (
-            <VehicleForm onSuccess={success} onBusyChange={setSaving} />
+        {(markDirty) =>
+          editingVehicle && (
+            <VehicleForm
+              vehicle={editingVehicle}
+              onBusyChange={setEditBusy}
+              onDirtyChange={markDirty}
+              onSuccess={() => {
+                setEditingVehicle(null);
+                reload();
+                coverage.reload();
+                toast.success("Vehicle updated");
+              }}
+            />
+          )
+        }
+      </FormDialog>
+      <FormDialog
+        open={open}
+        onClose={closeForm}
+        busy={saving}
+        noun={c.singular}
+        title={
+          prefill.type && kind === "compliance"
+            ? "Record " + (DOCUMENT_LABELS[prefill.type as RequiredDocument] || "document")
+            : "Add " + c.singular
+        }
+        description={
+          kind === "vehicles"
+            ? "Start with the vehicle and its current odometer."
+            : "Capture the details once. Keep a reliable fleet history."
+        }
+      >
+        {(markDirty) =>
+          kind === "vehicles" ? (
+            <VehicleForm onSuccess={success} onBusyChange={setSaving} onDirtyChange={markDirty} />
           ) : (
             <ActivityForm
               kind={kind}
               onSuccess={success}
               onBusyChange={setSaving}
+              onDirtyChange={markDirty}
               initialVehicle={prefill.vehicle ?? chosen?.truck?.id}
               initialDocumentType={prefill.type}
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      </FormDialog>
     </>
   );
 }

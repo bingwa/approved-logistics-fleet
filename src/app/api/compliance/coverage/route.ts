@@ -16,6 +16,7 @@ export async function GET() {
         select: { id: true, registration: true, make: true, model: true, vehicleType: true },
       }),
       prisma.complianceDocument.findMany({
+        where: { voidedAt: null },
         select: { id: true, truckId: true, documentType: true, issueDate: true, expiryDate: true, createdAt: true },
       }),
     ])

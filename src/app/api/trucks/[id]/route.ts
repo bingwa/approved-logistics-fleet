@@ -16,10 +16,12 @@ export async function GET(
       where: { id },
       include: {
         fuelRecords: {
+          where: { voidedAt: null },
           orderBy: { date: 'desc' },
           take: 5
         },
         maintenanceRecords: {
+          where: { voidedAt: null },
           orderBy: { serviceDate: 'desc' },
           take: 5,
           include: {
@@ -27,6 +29,7 @@ export async function GET(
           }
         },
         complianceDocuments: {
+          where: { voidedAt: null },
           orderBy: { expiryDate: 'asc' }
         }
       }
