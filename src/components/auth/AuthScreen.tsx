@@ -219,7 +219,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         <div className="auth-mobile-brand">
           <Brand />
         </div>
-        <div className="auth-top">
+        <div className={"auth-top" + (mode === "signin" ? "" : " auth-top-back")}>
           {mode === "signin" ? (
             <>
               New to m-fleet?{" "}

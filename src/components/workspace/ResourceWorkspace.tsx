@@ -14,6 +14,8 @@ import {
   Fuel,
   Wrench,
   ShieldCheck,
+  RotateCw,
+  History,
 } from "lucide-react";
 import {
   Dialog,
@@ -25,6 +27,11 @@ import {
 import { ActivityForm } from "./ActivityForm";
 
 import { VehicleForm } from "./VehicleForm";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
+import { FleetOverview, FuelOverview, ServiceOverview } from "./ModuleOverview";
+import Link from "next/link";
+import { DOCUMENT_LABELS, type RequiredDocument } from "@/lib/compliance";
 import {
   useData,
   Loading,
@@ -36,8 +43,7 @@ import {
   date,
   label,
   exportCsv,
-  type RecordRow,
-} from "./shared";
+  type RecordRow, toneOf } from "./shared";
 import { toast } from "sonner";
 export type Kind = "vehicles" | "fuel" | "maintenance" | "compliance";
 const config = {
@@ -46,7 +52,7 @@ const config = {
     key: "trucks",
     name: "Vehicles",
     singular: "vehicle",
-    desc: "A clear view of every active vehicle.",
+    desc: "Your fleet register, road status and papers",
     icon: Truck,
   },
   fuel: {
@@ -54,7 +60,7 @@ const config = {
     key: "fuelRecords",
     name: "Fuel records",
     singular: "fuel record",
-    desc: "Every fill-up, with the details that matter.",
+    desc: "Fill-ups, fuel economy and cost per vehicle",
     icon: Fuel,
   },
   maintenance: {
@@ -62,7 +68,7 @@ const config = {
     key: "maintenanceRecords",
     name: "Maintenance",
     singular: "service record",
-    desc: "Keep your fleet moving, one service at a time.",
+    desc: "Services, schedules and repair costs",
     icon: Wrench,
   },
   compliance: {
@@ -70,9 +76,20 @@ const config = {
     key: "data",
     name: "Compliance",
     singular: "document",
-    desc: "Stay ahead of renewals and keep your fleet covered.",
+    desc: "Required documents and renewals for every vehicle",
     icon: ShieldCheck,
   },
+};
+// Whole days between today and a date, for overdue and due-in wording.
+const daysBetween = (v: unknown) => {
+  const n = Math.abs(
+    Math.round(
+      (new Date(String(v)).setHours(0, 0, 0, 0) -
+        new Date().setHours(0, 0, 0, 0)) /
+        86400000,
+    ),
+  );
+  return n + (n === 1 ? " day" : " days");
 };
 export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const params = useSearchParams();
@@ -81,6 +98,22 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     { data, error, loading, reload } = useData<Record<string, RecordRow[]>>(
       "/api/" + c.endpoint,
     );
+  // Coverage is the compliance truth for vehicles and documents alike.
+  const coverage = useData<Coverage>(
+    kind === "compliance" || kind === "vehicles"
+      ? "/api/compliance/coverage"
+      : null,
+  );
+  // Fuel and maintenance compare every vehicle, so they need the fleet list too.
+  const fleet = useData<{ trucks: RecordRow[] }>(
+    kind === "fuel" || kind === "maintenance" ? "/api/trucks" : null,
+  );
+  const coverageOf = new Map(
+    (coverage.data?.vehicles || []).map((v) => [v.truckId, v]),
+  );
+  const [prefill, setPrefill] = useState<{ vehicle?: string; type?: string }>(
+    {},
+  );
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
     [selected, setSelected] = useState<string | null>(params.get("record")),
@@ -115,7 +148,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         : "PARTIAL"
       : kind === "maintenance"
         ? r.maintenanceCategory || r.serviceType || "SERVICE"
-        : r.status || "ACTIVE";
+        : kind === "compliance" && r.current === false
+          ? "REPLACED"
+          : r.status || "ACTIVE";
   const options = [...new Set(records.map(state))];
   const filtered = records.filter(
     (r) =>
@@ -147,7 +182,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   );
   const titles =
     kind === "vehicles"
-      ? ["Vehicle", "Year", "Odometer", "Status"]
+      ? ["Vehicle", "Type", "Odometer", "Status", "Compliance"]
       : kind === "fuel"
         ? ["Vehicle / station", "Date", "Volume", "Total"]
         : kind === "maintenance"
@@ -157,9 +192,10 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     return kind === "vehicles"
       ? [
           r.registration,
-          r.year,
+          r.vehicleType === "MATATU" ? "Matatu" : "Truck",
           number(r.currentMileage) + " km",
           label(r.status),
+          label(coverageOf.get(r.id)?.status || "Not recorded"),
         ]
       : kind === "fuel"
         ? [
@@ -178,20 +214,21 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           : [
               r.truck?.registration,
               date(r.expiryDate),
-              label(r.status),
+              label(state(r)),
               money(r.cost),
             ];
   }
   function success() {
     setOpen(false);
     reload();
+    coverage.reload();
     toast.success(kind === "vehicles" ? "Vehicle added" : "Record saved");
   }
   const fields: [string, unknown][] = !chosen
     ? []
     : kind === "vehicles"
       ? [
-          ["Registration", chosen.registration],
+          ["Type", chosen.vehicleType === "MATATU" ? "Matatu" : "Truck"],
           ["Make & model", [chosen.make, chosen.model].join(" ")],
           ["Year", chosen.year],
           ["Odometer", number(chosen.currentMileage) + " km"],
@@ -228,11 +265,13 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             ];
   return (
     <>
-      <div className="page-toolbar">
-        <p>{c.desc}</p>
-        <div className="actions">
+      <PageHeader
+        subtitle={c.desc}
+        actions={
+          <>
           <button
             className="secondary-action"
+            aria-label={"Export " + c.name.toLowerCase()}
             disabled={loading || !filtered.length || !!error}
             onClick={() => {
               exportCsv(kind, titles, filtered.map(row));
@@ -240,62 +279,121 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             }}
           >
             <Download size={15} />
-            Export
+            <span className="action-label">Export</span>
           </button>
           {canAdd && (
-            <button className="primary-action" onClick={() => setOpen(true)}>
+            <button
+              className="primary-action"
+              onClick={() => setOpen(true)}
+              aria-label={"Add " + c.singular}
+            >
               <Plus size={16} />
-              Add {c.singular}
+              <span className="action-label">Add {c.singular}</span>
             </button>
           )}
+          </>
+        }
+      />
+      {kind !== "compliance" && (
+        <div className="module-stack">
+          {loading || (kind !== "vehicles" && fleet.loading) ? (
+            <section className="panel">
+              <Loading />
+            </section>
+          ) : kind === "fuel" ? (
+            <FuelOverview vehicles={fleet.data?.trucks || []} fills={records} />
+          ) : kind === "maintenance" ? (
+            <ServiceOverview
+              vehicles={fleet.data?.trucks || []}
+              services={records}
+              canAdd={canAdd}
+              onLog={(vehicle) => {
+                setPrefill({ vehicle });
+                setOpen(true);
+              }}
+            />
+          ) : (
+            <FleetOverview vehicles={records} coverage={coverage.data} />
+          )}
         </div>
-      </div>
-      <div className="content-grid">
-        <div className="content-main">
+      )}
+      {kind === "compliance" && (
+        <div className="module-stack">
           <section className="panel">
             <div className="metric-hero">
               <div>
-                <p className="muted small">
-                  {kind === "vehicles"
-                    ? "Active fleet"
-                    : "Total recorded spend"}
-                </p>
+                <p className="muted small">Vehicles legally covered</p>
                 <div className="amount">
-                  {loading || error
+                  {coverage.loading || coverage.error || !coverage.data?.summary
                     ? "—"
-                    : kind === "vehicles"
-                      ? number(records.length)
-                      : money(total)}
+                    : coverage.data?.summary.covered + " of " + coverage.data?.summary.total}
                 </div>
                 <p className="caption">
-                  {kind === "vehicles"
-                    ? "Vehicles available for daily operations"
-                    : records.length + " records · all recorded dates"}
+                  Every required document on file and in date ·{" "}
+                  {money(total)} recorded on documents
                 </p>
               </div>
               <div className="hero-icon">
                 <c.icon size={27} />
               </div>
             </div>
-            {kind === "compliance" && (
-              <div className="metric-row">
-                {["VALID", "EXPIRING", "EXPIRED"].map((s) => (
-                  <div className="metric-tile" key={s}>
-                    <strong>
-                      {loading || error
-                        ? "—"
-                        : records.filter((r) => r.status === s).length}
-                    </strong>
-                    <small>{label(s)}</small>
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="metric-row">
+              {(
+                [
+                  ["NOT_COVERED", "Not covered", coverage.data?.summary?.notCovered],
+                  ["DUE_SOON", "Due soon", coverage.data?.summary?.dueSoon],
+                  ["COVERED", "Covered", coverage.data?.summary?.covered],
+                ] as const
+              ).map(([s, name, count]) => (
+                <div
+                  className="metric-tile"
+                  key={s}
+                  data-tone={count ? toneOf(s) : "neutral"}
+                >
+                  <strong>{count ?? "—"}</strong>
+                  <small>{name}</small>
+                </div>
+              ))}
+            </div>
           </section>
+          <ComplianceCoverage
+            coverage={coverage.data}
+            loading={coverage.loading}
+            error={coverage.error}
+            reload={coverage.reload}
+            canAdd={canAdd}
+            focusVehicle={params.get("vehicle")}
+            onOpenDocument={(id) => {
+              setSelected(id);
+              setQuery("");
+              setFilter("all");
+              detailsRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            }}
+            onRecord={(vehicle, type) => {
+              setPrefill({ vehicle, type });
+              setOpen(true);
+            }}
+          />
+        </div>
+      )}
+      <div className="content-grid">
+        <div className="content-main">
           <section className="panel">
             <div className="panel-heading">
-              <h2>{c.name}</h2>
-              <span className="status">{records.length} on file</span>
+              <h2>
+                {
+                  {
+                    vehicles: "Fleet register",
+                    fuel: "Fill-up history",
+                    maintenance: "Service history",
+                    compliance: "Document history",
+                  }[kind]
+                }
+              </h2>
+              <span className="meta-tag">{records.length} on file</span>
             </div>
             <div className="record-filters">
               <label className="search-box">
@@ -356,7 +454,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               </Empty>
             ) : (
               <div className="data-table-wrap">
-                <table className="data-table">
+                <table className="data-table stack-on-phone">
                   <thead>
                     <tr>
                       {titles.map((t) => (
@@ -377,13 +475,15 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                         onClick={() => setSelected(r.id)}
                       >
                         {row(r).map((v, i) => (
-                          <td key={i}>
+                          <td key={i} data-label={i ? titles[i] : undefined}>
                             {i === 0 ? (
                               <>
-                                <strong>{v}</strong>
+                                <strong>
+                                  <span className="plate">{String(v ?? "—")}</span>
+                                </strong>
                                 <small>
                                   {kind === "vehicles"
-                                    ? [r.make, r.model].join(" ")
+                                    ? [r.make, r.model, r.year].join(" ")
                                     : kind === "fuel"
                                       ? r.attendantName
                                       : kind === "maintenance"
@@ -394,12 +494,32 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                             ) : (kind === "vehicles" && i === 3) ||
                               (kind === "compliance" && i === 2) ? (
                               <Status value={state(r)} />
+                            ) : kind === "vehicles" && i === 4 ? (
+                              <Status
+                                value={coverageOf.get(r.id)?.status || "NONE"}
+                                text={
+                                  coverage.loading
+                                    ? "Checking…"
+                                    : label(coverageOf.get(r.id)?.status || "Not recorded")
+                                }
+                              />
                             ) : (
                               v
                             )}
                           </td>
                         ))}
                         <td>
+                          {kind === "vehicles" ? (
+                            <Link
+                              className="icon-action"
+                              style={{ width: 30, height: 30 }}
+                              href={"/vehicles/" + r.id}
+                              aria-label={"Open vehicle profile for " + r.registration}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ArrowUpRight size={14} />
+                            </Link>
+                          ) : (
                           <button
                             className="icon-action"
                             style={{ width: 30, height: 30 }}
@@ -414,6 +534,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                           >
                             <ArrowUpRight size={14} />
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -449,7 +570,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   <Status value={state(chosen)} />
                 </div>
                 <h2 className="detail-title">
-                  {chosen.registration || chosen.truck?.registration}
+                  <span className="plate plate-lg">
+                    {chosen.registration || chosen.truck?.registration}
+                  </span>
                 </h2>
                 <dl className="details-grid">
                   {fields.map(([title, value]) => (
@@ -476,6 +599,14 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   </>
                 )}
                 <hr className="section-rule" />
+                {kind === "vehicles" && (
+                  <Link
+                    className="secondary-action rail-action"
+                    href={"/vehicles/" + chosen.id}
+                  >
+                    Open vehicle profile <ArrowUpRight size={14} />
+                  </Link>
+                )}
                 {(chosen.documentUrl || chosen.receiptUrl) && (
                   <a
                     className="secondary-action"
@@ -488,6 +619,49 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                     Open attachment
                   </a>
                 )}
+                {kind === "compliance" && chosen.current === false ? (
+                  <div className="detail-item">
+                    <span className="detail-icon">
+                      <History size={16} />
+                    </span>
+                    <div>
+                      <strong>Replaced by a newer document</strong>
+                      <small>Kept as history. It no longer affects coverage.</small>
+                    </div>
+                  </div>
+                ) : kind === "compliance" &&
+                  (chosen.status === "EXPIRED" || chosen.status === "EXPIRING") ? (
+                  <div className="renew-item" data-tone={toneOf(chosen.status)}>
+                    <strong>
+                      {chosen.status === "EXPIRED"
+                        ? "Expired · " + daysBetween(chosen.expiryDate) + " overdue"
+                        : "Expires in " + daysBetween(chosen.expiryDate)}
+                    </strong>
+                    <small>
+                      {chosen.truck?.registration} is not covered for{" "}
+                      {DOCUMENT_LABELS[chosen.documentType as RequiredDocument] ||
+                        label(chosen.documentType)}{" "}
+                      {chosen.status === "EXPIRED"
+                        ? "until it is renewed."
+                        : "after this date."}
+                    </small>
+                    {canAdd && (
+                      <button
+                        className="primary-action"
+                        onClick={() => {
+                          setPrefill({
+                            vehicle: chosen.truck?.id,
+                            type: chosen.documentType,
+                          });
+                          setOpen(true);
+                        }}
+                      >
+                        <RotateCw size={15} />
+                        Record renewal
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="detail-item">
                   <span className="detail-icon">
                     <Check size={16} />
@@ -501,6 +675,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                     </small>
                   </div>
                 </div>
+                )}
               </>
             ) : (
               <Empty
@@ -526,12 +701,19 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
       <Dialog
         open={open}
         onOpenChange={(value) => {
-          if (!saving) setOpen(value);
+          if (saving) return;
+          setOpen(value);
+          if (!value) setPrefill({});
         }}
       >
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Add {c.singular}</DialogTitle>
+            <DialogTitle>
+              {prefill.type && kind === "compliance"
+                ? "Record " +
+                  (DOCUMENT_LABELS[prefill.type as RequiredDocument] || "document")
+                : "Add " + c.singular}
+            </DialogTitle>
             <DialogDescription>
               {kind === "vehicles"
                 ? "Start with the vehicle and its current odometer."
@@ -545,7 +727,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               kind={kind}
               onSuccess={success}
               onBusyChange={setSaving}
-              initialVehicle={chosen?.truck?.id}
+              initialVehicle={prefill.vehicle ?? chosen?.truck?.id}
+              initialDocumentType={prefill.type}
             />
           )}
         </DialogContent>

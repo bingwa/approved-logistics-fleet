@@ -17,6 +17,7 @@ model Truck {
   year                Int
   currentMileage      Int
   status              TruckStatus          @default(ACTIVE)
+  vehicleType         VehicleType          @default(TRUCK)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   complianceDocuments ComplianceDocument[]
@@ -340,6 +341,13 @@ enum DocumentType {
   INSURANCE
   TGL_LICENSE
   COMMERCIAL_LICENSE
+  PSV_LICENSE
+  SPEED_GOVERNOR
+}
+// The vehicle type decides which compliance documents are required (lib/compliance.ts).
+enum VehicleType {
+  TRUCK
+  MATATU
 }
 
 enum ComplianceStatus {

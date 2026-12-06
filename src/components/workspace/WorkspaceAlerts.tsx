@@ -1,45 +1,78 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bell,
-  ArrowUpRight,
-  CheckCheck,
+  BellOff,
   Check,
-  Trash2,
+  CheckCheck,
+  Fuel,
   RefreshCw,
+  ShieldAlert,
+  Trash2,
   Undo2,
+  Wrench,
+  X,
 } from "lucide-react";
 import {
-  Dialog,
-  DialogTrigger,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { useData, Loading, Failure, Empty } from "./shared";
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Failure, read, toneOf, useData } from "./shared";
 import { toast } from "sonner";
 type Alert = {
   id: string;
+  type: string;
   title: string;
   message: string;
   actionUrl: string;
   priority: string;
   isRead: boolean;
+  createdAt: string;
 };
-function AlertList({ close }: { close: () => void }) {
+const typeIcons: Record<string, typeof Bell> = {
+  COMPLIANCE: ShieldAlert,
+  MAINTENANCE: Wrench,
+  FUEL: Fuel,
+};
+// Short relative time: "Just now", "12 min ago", "3 h ago", "2 d ago", then the date.
+function ago(value: string) {
+  const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return minutes + " min ago";
+  if (minutes < 1440) return Math.round(minutes / 60) + " h ago";
+  if (minutes < 10080) return Math.round(minutes / 1440) + " d ago";
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Africa/Nairobi",
+  });
+}
+function AlertPanel({
+  close,
+  onUnread,
+}: {
+  close: () => void;
+  onUnread: (n: number) => void;
+}) {
   const { data, error, loading, reload } = useData<{
       notifications: Alert[];
       paused: boolean;
     }>("/api/notifications"),
     router = useRouter();
   const [busy, setBusy] = useState(false),
-    [filter, setFilter] = useState("all"),
+    [view, setView] = useState<"unread" | "all">("unread"),
     [actionError, setActionError] = useState(""),
     [cleared, setCleared] = useState<string[]>([]);
   const all = data?.notifications || [],
-    items = all.filter((a) => filter !== "unread" || !a.isRead);
+    unread = all.filter((a) => !a.isRead),
+    items = view === "unread" ? unread : all;
+  useEffect(() => {
+    if (data) onUnread(unread.length);
+  }, [data, unread.length, onUnread]);
   async function act(action: string, ids: string[]) {
     if (busy || !ids.length) return false;
     setBusy(true);
@@ -50,14 +83,8 @@ function AlertList({ close }: { close: () => void }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ids }),
       });
-      if (!res.ok)
-        throw new Error("Could not update notifications. Try again.");
-      if (action === "clear") {
-        setCleared(ids);
-        toast.success(
-          ids.length === 1 ? "Notification cleared" : "Notifications cleared",
-        );
-      }
+      if (!res.ok) throw new Error("Could not update notifications. Try again.");
+      if (action === "clear") setCleared(ids);
       if (action === "restore") setCleared([]);
       reload();
       return true;
@@ -77,112 +104,161 @@ function AlertList({ close }: { close: () => void }) {
   }
   return (
     <>
-      <div className="notification-toolbar">
-        <div className="notification-segment">
+      <header className="notif-head">
+        <h2 id="notifications-title">Notifications</h2>
+        <div className="notif-tools">
           <button
-            aria-pressed={filter === "all"}
-            onClick={() => setFilter("all")}
+            type="button"
+            className="notif-tool"
+            aria-label="Refresh notifications"
+            title="Refresh"
+            disabled={loading || busy}
+            onClick={reload}
           >
-            All {all.length}
+            <RefreshCw size={16} />
           </button>
           <button
-            aria-pressed={filter === "unread"}
-            onClick={() => setFilter("unread")}
+            type="button"
+            className="notif-tool"
+            aria-label="Mark all as read"
+            title="Mark all as read"
+            disabled={busy || !unread.length}
+            onClick={async () => {
+              if (await act("read", unread.map((a) => a.id)))
+                toast.success("All notifications marked as read");
+            }}
           >
-            Unread {all.filter((a) => !a.isRead).length}
+            <CheckCheck size={17} />
           </button>
+          <PopoverClose
+            className="notif-tool"
+            aria-label="Close notifications"
+            title="Close"
+          >
+            <X size={17} />
+          </PopoverClose>
         </div>
-        <button
-          className="icon-action"
-          aria-label="Refresh notifications"
-          disabled={loading || busy}
-          onClick={reload}
-        >
-          <RefreshCw size={16} />
-        </button>
+      </header>
+      <div className="segmented" role="tablist" aria-label="Show notifications">
+        {(
+          [
+            ["unread", "Unread", unread.length],
+            ["all", "All", all.length],
+          ] as const
+        ).map(([value, name, count]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={view === value}
+            onClick={() => setView(value)}
+          >
+            {name}
+            {!loading && <span className="segmented-count">{count}</span>}
+          </button>
+        ))}
       </div>
       {actionError && (
-        <div className="form-feedback error" role="alert">
+        <div className="notif-error" role="alert">
           {actionError}
         </div>
       )}
-      {loading ? (
-        <Loading />
-      ) : error ? (
-        <Failure error={error} retry={reload} />
-      ) : !items.length ? (
-        <Empty
-          title={
-            data?.paused
-              ? "Notifications are paused"
-              : filter === "unread"
-                ? "You’re all caught up"
-                : "Your inbox is clear"
-          }
-          text={
-            data?.paused
-              ? "Enable in-app notifications in Settings to see fleet reminders."
-              : "Important fleet updates will appear here."
-          }
-        />
-      ) : (
-        <div className="notification-list">
-          {items.map((a) => (
-            <article
-              className={"notification-item " + (!a.isRead ? "unread" : "")}
-              key={a.id}
-            >
-              <div className="notification-title">
-                <span
-                  className={
-                    "status " + (a.priority === "CRITICAL" ? "bad" : "warn")
-                  }
+      <div className="notif-body" role="tabpanel" aria-busy={loading}>
+        {loading ? (
+          <div className="notif-skeleton" aria-label="Loading notifications">
+            <span />
+            <span />
+            <span />
+          </div>
+        ) : error ? (
+          <Failure error={error} retry={reload} />
+        ) : !items.length ? (
+          <div className="notif-empty">
+            <span className="notif-empty-icon">
+              {data?.paused ? <BellOff size={22} /> : <Bell size={22} />}
+            </span>
+            <strong>
+              {data?.paused
+                ? "Notifications are paused"
+                : view === "unread"
+                  ? "All caught up!"
+                  : "No notifications yet"}
+            </strong>
+            <p>
+              {data?.paused ? (
+                <>
+                  Turn on in-app reminders in{" "}
+                  <Link href="/settings" onClick={close}>
+                    Settings
+                  </Link>
+                  .
+                </>
+              ) : view === "unread" ? (
+                "No unread notifications at the moment."
+              ) : (
+                "Document and service reminders will appear here."
+              )}
+            </p>
+          </div>
+        ) : (
+          <ul className="notif-list">
+            {items.map((a) => {
+              const Icon = typeIcons[a.type] || Bell;
+              return (
+                <li
+                  className="notif-item"
+                  data-unread={!a.isRead || undefined}
+                  key={a.id}
                 >
-                  {a.priority.toLowerCase()}
-                </span>
-                {!a.isRead && (
-                  <span className="unread-dot" aria-label="Unread" />
-                )}
-              </div>
-              <h3>{a.title}</h3>
-              <p>{a.message}</p>
-              <div className="notification-actions">
-                <button
-                  className="text-action"
-                  onClick={() => open(a)}
-                  disabled={busy}
-                >
-                  Open record <ArrowUpRight size={14} />
-                </button>
-                <button
-                  className="icon-action"
-                  aria-label={
-                    (a.isRead ? "Mark unread: " : "Mark as read: ") + a.title
-                  }
-                  title={a.isRead ? "Mark unread" : "Mark as read"}
-                  disabled={busy}
-                  onClick={() => act(a.isRead ? "unread" : "read", [a.id])}
-                >
-                  <Check size={15} />
-                </button>
-                <button
-                  className="icon-action"
-                  aria-label={"Clear: " + a.title}
-                  title="Clear notification"
-                  disabled={busy}
-                  onClick={() => act("clear", [a.id])}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-      <div className="wizard-footer">
+                  <span className="notif-icon" data-tone={toneOf(a.priority)}>
+                    <Icon size={17} aria-hidden="true" />
+                  </span>
+                  <button
+                    type="button"
+                    className="notif-main"
+                    onClick={() => open(a)}
+                    disabled={busy}
+                  >
+                    <strong>{a.title}</strong>
+                    <span>{a.message}</span>
+                    <time dateTime={a.createdAt}>
+                      {!a.isRead && <i className="unread-dot" aria-label="Unread" />}
+                      {ago(a.createdAt)}
+                    </time>
+                  </button>
+                  <div className="notif-item-tools">
+                    <button
+                      type="button"
+                      className="notif-tool"
+                      aria-label={(a.isRead ? "Mark unread: " : "Mark as read: ") + a.title}
+                      title={a.isRead ? "Mark unread" : "Mark as read"}
+                      disabled={busy}
+                      onClick={() => act(a.isRead ? "unread" : "read", [a.id])}
+                    >
+                      <Check size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="notif-tool"
+                      aria-label={"Clear: " + a.title}
+                      title="Clear"
+                      disabled={busy}
+                      onClick={() => act("clear", [a.id])}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <footer className="notif-foot">
         {cleared.length > 0 ? (
           <button
-            className="text-action"
+            type="button"
+            className="notif-foot-action"
             onClick={() => act("restore", cleared)}
             disabled={busy}
           >
@@ -190,58 +266,61 @@ function AlertList({ close }: { close: () => void }) {
             Undo clear
           </button>
         ) : (
-          <span className="muted small">Your notifications</span>
-        )}
-        <div>
           <button
-            className="secondary-action"
-            disabled={busy || !all.some((a) => !a.isRead)}
-            onClick={() =>
-              act(
-                "read",
-                all.filter((a) => !a.isRead).map((a) => a.id),
-              )
-            }
-          >
-            <CheckCheck size={15} />
-            Read all
-          </button>
-          <button
-            className="secondary-action"
+            type="button"
+            className="notif-foot-action"
             disabled={busy || !all.length}
-            onClick={() =>
-              act(
-                "clear",
-                all.map((a) => a.id),
-              )
-            }
+            onClick={() => act("clear", all.map((a) => a.id))}
           >
             <Trash2 size={15} />
-            Clear all
+            Clear history
           </button>
-        </div>
-      </div>
+        )}
+      </footer>
     </>
   );
 }
 export function WorkspaceAlerts() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false),
+    [unread, setUnread] = useState(0);
+  // The bell carries the unread count; refresh it on load and when the window regains focus.
+  useEffect(() => {
+    if (open) return;
+    let active = true;
+    const refresh = () =>
+      read<{ notifications: Alert[] }>("/api/notifications")
+        .then((d) => {
+          if (active) setUnread(d.notifications.filter((a) => !a.isRead).length);
+        })
+        .catch(() => {});
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [open]);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <button className="icon-action" aria-label="Notifications">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          className="icon-action bell-action"
+          aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        >
           <Bell size={19} />
+          {unread > 0 && (
+            <span className="bell-count" aria-hidden="true">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
         </button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Notifications</DialogTitle>
-          <DialogDescription>
-            Review updates, act on a record, or clear your inbox.
-          </DialogDescription>
-        </DialogHeader>
-        {open && <AlertList close={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
+      </PopoverTrigger>
+      <PopoverContent
+        className="notif-panel"
+        aria-labelledby="notifications-title"
+      >
+        <AlertPanel close={() => setOpen(false)} onUnread={setUnread} />
+      </PopoverContent>
+    </Popover>
   );
 }

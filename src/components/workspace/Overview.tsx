@@ -10,8 +10,8 @@ import {
   ArrowUpRight,
   Plus,
   ArrowRight,
-  FileText,
   Activity,
+  ChevronDown,
 } from "lucide-react";
 import {
   read,
@@ -26,6 +26,15 @@ import {
   type RecordRow,
 } from "./shared";
 import { ActivityForm } from "./ActivityForm";
+import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { Coverage } from "./ComplianceCoverage";
+import { DOCUMENT_LABELS } from "@/lib/compliance";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +50,7 @@ export function Overview() {
       fuel: RecordRow[];
       maintenance: RecordRow[];
       documents: RecordRow[];
+      coverage: Coverage;
     } | null>(null),
     [error, setError] = useState(""),
     [version, setVersion] = useState(0),
@@ -59,14 +69,16 @@ export function Overview() {
       read<{ fuelRecords: RecordRow[] }>("/api/fuel"),
       read<{ maintenanceRecords: RecordRow[] }>("/api/maintenance"),
       read<{ data: RecordRow[] }>("/api/compliance"),
+      read<Coverage>("/api/compliance/coverage"),
     ])
-      .then(([a, b, c, d]) => {
+      .then(([a, b, c, d, e]) => {
         if (active)
           setData({
             trucks: a.trucks,
             fuel: b.fuelRecords,
             maintenance: c.maintenanceRecords,
             documents: d.data,
+            coverage: e,
           });
       })
       .catch((e) => {
@@ -79,8 +91,48 @@ export function Overview() {
       active = false;
     };
   }, [version]);
+  const firstName = session?.user?.name?.split(/\s+/)[0];
+  const header = (
+    <PageHeader
+      subtitle={firstName ? "Welcome back, " + firstName : "Welcome back"}
+      actions={
+        session?.user.role !== "VIEWER" && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <button className="primary-action" aria-label="New record">
+                <Plus size={16} />
+                <span className="action-label">New record</span>
+                <ChevronDown size={15} className="action-chevron" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="action-menu" align="end">
+              {(
+                [
+                  ["fuel", "Fuel fill-up", "Litres, cost and odometer", Fuel],
+                  ["maintenance", "Service or repair", "Work done, parts and labour", Wrench],
+                  ["compliance", "Compliance document", "Licence, inspection or insurance", ShieldCheck],
+                ] as const
+              ).map(([key, name, hint, Icon]) => (
+                <DropdownMenuItem key={key} onSelect={() => setKind(key)}>
+                  <span className="menu-item-icon">
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span>
+                    <strong>{name}</strong>
+                    <small>{hint}</small>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      }
+    />
+  );
   if (loading)
     return (
+      <>
+      {header}
       <div className="content-grid">
         <section className="panel">
           <Loading />
@@ -90,13 +142,17 @@ export function Overview() {
           <Loading />
         </section>
       </div>
+      </>
     );
   if (error || !data)
     return (
+      <>
+      {header}
       <Failure
         error={error || "Overview unavailable"}
         retry={() => setVersion((v) => v + 1)}
       />
+      </>
     );
   const now = new Date(),
     cutoff = period === "all" ? 0 : now.getTime() - Number(period) * 86400000;
@@ -113,9 +169,28 @@ export function Overview() {
     ),
     compliance = docRows.reduce((n, r) => n + Number(r.cost || 0), 0),
     total = fuel + maintenance + compliance;
-  const attention = data.documents
-    .filter((r) => ["EXPIRED", "EXPIRING"].includes(r.status || ""))
-    .sort((a, b) => String(a.expiryDate).localeCompare(String(b.expiryDate)));
+  const rank = { MISSING: 0, EXPIRED: 1, EXPIRING: 2, NO_EXPIRY: 3, VALID: 4 };
+  const attention = data.coverage.vehicles
+    .flatMap((v) =>
+      v.cells
+        .filter((c) => c.state !== "VALID")
+        .map((c) => ({ ...c, truckId: v.truckId, registration: v.registration })),
+    )
+    .sort(
+      (a, b) =>
+        rank[a.state] - rank[b.state] ||
+        (a.daysToExpiry ?? 0) - (b.daysToExpiry ?? 0),
+    );
+  const coverageSummary = data.coverage.summary;
+  const dayCount = (n: number) => n + (n === 1 ? " day" : " days");
+  const attentionText = (c: (typeof attention)[number]) =>
+    c.state === "MISSING"
+      ? "Not on file"
+      : c.state === "NO_EXPIRY"
+        ? "Expiry not recorded"
+        : c.state === "EXPIRED"
+          ? dayCount(Math.abs(c.daysToExpiry!)) + " overdue"
+          : "Due in " + dayCount(c.daysToExpiry!);
   const active = data.trucks.filter(
     (t) => !t.status || t.status === "ACTIVE",
   ).length;
@@ -144,34 +219,7 @@ export function Overview() {
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <>
-      <div className="overview-toolbar">
-        <div>
-          <h2>Fleet summary</h2>
-          <p>Vehicles, running costs and the work that needs your attention.</p>
-        </div>
-        <div className="actions">
-          <select
-            aria-label="Cost reporting period"
-            className="period-select"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
-          >
-            <option value="all">All time</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
-          <Link className="secondary-action" href="/reports">
-            <FileText size={16} />
-            Reports
-          </Link>
-          {session?.user.role !== "VIEWER" && (
-            <button className="primary-action" onClick={() => setKind("fuel")}>
-              <Plus size={16} />
-              Record activity
-            </button>
-          )}
-        </div>
-      </div>
+      {header}
       <div className="kpi-grid">
         {[
           {
@@ -201,26 +249,88 @@ export function Overview() {
             href: "/fuel",
           },
           {
-            title: "Renewals to review",
-            value: String(attention.length),
-            note: `${data.documents.length} documents on file`,
+            title: "Not covered",
+            value: String(coverageSummary.notCovered),
+            note: `${coverageSummary.dueSoon} due soon · ${coverageSummary.total} vehicles`,
             Icon: ShieldCheck,
             href: "/compliance",
+            tone: coverageSummary.notCovered
+              ? "bad"
+              : coverageSummary.dueSoon
+                ? "warn"
+                : "ok",
           },
-        ].map(({ title, value, note, Icon, href }) => (
-          <Link href={href} className="kpi-card" key={title}>
-            <div className="kpi-top">
-              <span>{title}</span>
-              <span className="detail-icon">
-                <Icon size={18} />
-              </span>
-            </div>
+        ].map(({ title, value, note, Icon, href, tone }) => (
+          <Link
+            href={href}
+            className="kpi-card"
+            key={title}
+            data-tone={tone ?? "neutral"}
+          >
+            <span className="kpi-icon" aria-hidden="true">
+              <Icon size={19} />
+            </span>
             <strong>{value}</strong>
+            <span className="kpi-label">{title}</span>
             <small>{note}</small>
           </Link>
         ))}
       </div>
       <div className="content-grid overview-grid">
+        <aside className="content-rail attention-rail" aria-label="Needs attention">
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>Needs attention</h2>
+              <span className="meta-tag">{attention.length}</span>
+            </div>
+            {attention.length ? (
+              attention.slice(0, 5).map((d) => (
+                <Link
+                  className="activity-item"
+                  href={
+                    d.documentId
+                      ? "/compliance?record=" + encodeURIComponent(d.documentId)
+                      : "/compliance?vehicle=" + encodeURIComponent(d.truckId)
+                  }
+                  key={d.truckId + d.documentType}
+                >
+                  <div>
+                    <Status
+                      value={d.state}
+                      text={
+                        d.state === "EXPIRING"
+                          ? "Due soon"
+                          : d.state === "NO_EXPIRY"
+                            ? "Check"
+                            : label(d.state)
+                      }
+                    />
+                    <span className="attention-plate">
+                      <span className="plate">{d.registration}</span>
+                    </span>
+                    <small>
+                      {DOCUMENT_LABELS[d.documentType]} · {attentionText(d)}
+                    </small>
+                  </div>
+                  <ArrowUpRight size={16} />
+                </Link>
+              ))
+            ) : (
+              <Empty
+                title="Every vehicle is covered"
+                text="All required documents are on file and in date."
+              />
+            )}
+            <Link
+              className="secondary-action"
+              style={{ width: "100%", marginTop: 20 }}
+              href="/compliance"
+            >
+              Review compliance
+              <ArrowRight size={14} />
+            </Link>
+          </section>
+        </aside>
         <div className="content-main">
           <section className="panel operating-panel">
             <div className="panel-heading">
@@ -233,13 +343,16 @@ export function Overview() {
                   · Fuel, servicing and certificates
                 </p>
               </div>
-              <Link
-                className="icon-action"
-                href="/reports"
-                aria-label="Explore operating costs"
+              <select
+                aria-label="Cost reporting period"
+                className="period-select"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
               >
-                <ArrowUpRight size={18} />
-              </Link>
+                <option value="all">All time</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </select>
             </div>
             <div className="operating-summary">
               <div>
@@ -278,7 +391,7 @@ export function Overview() {
             </div>
             {data.trucks.length ? (
               <div className="data-table-wrap">
-                <table className="data-table">
+                <table className="data-table stack-on-phone">
                   <thead>
                     <tr>
                       <th>Vehicle</th>
@@ -293,20 +406,22 @@ export function Overview() {
                     {data.trucks.slice(0, 5).map((t) => (
                       <tr key={t.id}>
                         <td>
-                          <strong>{t.registration}</strong>
+                          <strong>
+                            <span className="plate">{t.registration}</span>
+                          </strong>
                           <small>
                             {t.make} {t.model}
                           </small>
                         </td>
-                        <td>{number(t.currentMileage)} km</td>
-                        <td>
+                        <td data-label="Odometer">{number(t.currentMileage)} km</td>
+                        <td data-label="Status">
                           <Status value={t.status || "ACTIVE"} />
                         </td>
                         <td>
                           <Link
                             className="icon-action"
-                            aria-label={"View " + t.registration}
-                            href={"/vehicles?record=" + t.id}
+                            aria-label={"Open vehicle profile for " + t.registration}
+                            href={"/vehicles/" + t.id}
                           >
                             <ArrowUpRight size={15} />
                           </Link>
@@ -365,84 +480,6 @@ export function Overview() {
             )}
           </section>
         </div>
-        <aside className="content-rail">
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Needs attention</h2>
-              <span className="muted">{attention.length}</span>
-            </div>
-            {attention.length ? (
-              attention.slice(0, 4).map((d) => (
-                <Link
-                  className="activity-item"
-                  href={"/compliance?record=" + encodeURIComponent(d.id)}
-                  key={d.id}
-                >
-                  <div>
-                    <Status value={d.status || ""} />
-                    <strong style={{ display: "block", marginTop: 9 }}>
-                      {d.truck?.registration}
-                    </strong>
-                    <small>
-                      {label(d.documentType)} · {date(d.expiryDate)}
-                    </small>
-                  </div>
-                  <ArrowUpRight size={16} />
-                </Link>
-              ))
-            ) : (
-              <Empty
-                title="No renewals flagged"
-                text="Documents on file have no upcoming or overdue renewals."
-              />
-            )}
-            <Link
-              className="secondary-action"
-              style={{ width: "100%", marginTop: 20 }}
-              href="/compliance"
-            >
-              Review compliance
-              <ArrowRight size={14} />
-            </Link>
-          </section>
-          <section className="panel" style={{ marginTop: 20 }}>
-            <div className="panel-heading">
-              <h2>Quick actions</h2>
-              <Plus size={18} />
-            </div>
-            {session?.user.role !== "VIEWER" ? (
-              <div className="detail-list">
-                {(
-                  [
-                    ["fuel", "Record a fill-up", Fuel],
-                    ["maintenance", "Log a service", Wrench],
-                    ["compliance", "Add a certificate", ShieldCheck],
-                  ] as const
-                ).map(([key, title, Icon]) => (
-                  <button
-                    className="detail-item"
-                    style={{ width: "100%", textAlign: "left" }}
-                    key={key}
-                    onClick={() => setKind(key)}
-                  >
-                    <span className="detail-icon">
-                      <Icon size={18} />
-                    </span>
-                    <div>
-                      <strong>{title}</strong>
-                    </div>
-                    <Plus size={14} />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="muted small">
-                Your account has view-only access. A fleet manager can update
-                records.
-              </p>
-            )}
-          </section>
-        </aside>
       </div>
       <Dialog
         open={!!kind}

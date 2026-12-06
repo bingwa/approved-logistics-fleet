@@ -3,22 +3,23 @@ import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod'
-import { complianceState } from '@/lib/compliance'
+import { complianceState, currentDocuments } from '@/lib/compliance'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const inputSchema = z.object({
   truckId: z.string().min(1),
-  documentType: z.enum(['NTSA_INSPECTION', 'INSURANCE', 'TGL_LICENSE', 'COMMERCIAL_LICENSE']),
+  documentType: z.enum(['NTSA_INSPECTION', 'INSURANCE', 'TGL_LICENSE', 'COMMERCIAL_LICENSE', 'PSV_LICENSE', 'SPEED_GOVERNOR']),
   certificateNumber: z.string().trim().min(1).max(200),
   issueDate: z.iso.datetime({ offset: true }).transform(value => new Date(value)),
-  expiryDate: z.iso.datetime({ offset: true }).transform(value => new Date(value)).nullable(),
+  // Coverage depends on expiry, so every document must carry one.
+  expiryDate: z.iso.datetime({ offset: true, error: 'Enter the expiry date' }).transform(value => new Date(value)),
   cost: z.number().finite().nonnegative().default(0),
   issuingAuthority: z.string().trim().min(1).max(200),
   documentUrl: z.string().max(2048).nullish(),
   notes: z.string().max(5000).nullish(),
-}).strict().refine(value => !value.expiryDate || value.expiryDate > value.issueDate, {
+}).strict().refine(value => value.expiryDate > value.issueDate, {
   message: 'Expiry date must be after issue date',
 })
 
@@ -36,7 +37,9 @@ export async function GET(request: NextRequest) {
       include, orderBy: { createdAt: 'desc' },
     })
     const now = new Date()
-    const data = documents.map(doc => ({ ...doc, ...complianceState(doc.expiryDate, now) }))
+    // A document replaced by a newer one of the same type is history, not a live obligation.
+    const current = new Set([...currentDocuments(documents).values()].map(d => d.id))
+    const data = documents.map(doc => ({ ...doc, ...complianceState(doc.expiryDate, now), current: current.has(doc.id) }))
     return NextResponse.json({ success: true, data, pagination: { total: data.length, page: 1, limit: data.length, pages: 1 } })
   } catch (error) {
     console.error('Failed to fetch compliance documents', error)

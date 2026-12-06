@@ -26,6 +26,7 @@ export async function GET() {
         model: true,
         currentMileage: true,
         status: true,
+        vehicleType: true,
         year: true
       },
       orderBy: { registration: 'asc' }

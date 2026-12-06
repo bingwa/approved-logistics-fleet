@@ -1,15 +1,18 @@
 "use client";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Stepper } from "./Stepper";
+import { complianceState } from "@/lib/compliance";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   Plus,
+  Search,
   ArrowUpRight,
   ArrowLeft,
   Truck,
   Phone,
   ShieldCheck,
-  UserRound,
   Check,
   Loader2,
 } from "lucide-react";
@@ -30,6 +33,35 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+// A driving licence is a compliance document too: show its state, not just its date.
+function LicenceLine({ driver }: { driver: Driver }) {
+  const { status, daysToExpiry } = complianceState(new Date(driver.licenseExpiry));
+  return (
+    <div className="driver-licence">
+      <small>
+        Class {driver.licenseClass} · until {date(driver.licenseExpiry)}
+      </small>
+      <Status
+        value={status}
+        text={
+          status === "EXPIRED"
+            ? "Licence expired"
+            : status === "EXPIRING"
+              ? "Expires in " + daysToExpiry + (daysToExpiry === 1 ? " day" : " days")
+              : "Licence valid"
+        }
+      />
+    </div>
+  );
+}
 type Driver = {
   id: string;
   fullName: string;
@@ -163,18 +195,11 @@ function DriverEditor({
   if (loadError) return <Failure error={loadError} retry={reload} />;
   return (
     <form onSubmit={submit} aria-busy={busy}>
-      <ol className="wizard-steps">
-        {["Personal details", "Licence & assignment", "Review & save"].map(
-          (s, i) => (
-            <li
-              className={step === i ? "current" : step > i ? "complete" : ""}
-              key={s}
-            >
-              {i + 1}. {s}
-            </li>
-          ),
-        )}
-      </ol>
+      <Stepper
+        steps={["Personal details", "Licence & assignment", "Review & save"]}
+        current={step}
+        onStep={busy ? undefined : (i) => setStep(i)}
+      />
       <div className="wizard-body">
         {step < 2 ? (
           <>
@@ -331,18 +356,20 @@ function DriverEditor({
         </div>
       )}
       <div className="wizard-footer">
-        <span className="muted small">Step {step + 1} of 3</span>
+        {step > 0 ? (
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={busy}
+            onClick={() => setStep(step - 1)}
+          >
+            <ArrowLeft size={15} />
+            Back
+          </button>
+        ) : (
+          <span />
+        )}
         <div>
-          {step > 0 && (
-            <button
-              type="button"
-              className="secondary-action"
-              disabled={busy}
-              onClick={() => setStep(step - 1)}
-            >
-              Back
-            </button>
-          )}
           <button className="primary-action" disabled={busy}>
             {busy ? (
               <Loader2 size={16} className="spin" />
@@ -379,33 +406,32 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
   );
   return (
     <>
-      <div className="page-toolbar">
-        <div>
-          {detail ? (
-            <Link className="secondary-action" href="/drivers">
-              <ArrowLeft size={15} />
-              All drivers
-            </Link>
-          ) : (
-            <>
-              <h2>The people behind your fleet.</h2>
-              <p>
-                {data.drivers.length} driver profiles · Contacts, credentials
-                and assignments.
-              </p>
-            </>
-          )}
-        </div>
-        {data.canManage && (
-          <button
-            className="primary-action"
-            onClick={() => setEditing(selected || true)}
-          >
-            <Plus size={16} />
-            {selected ? "Edit profile" : "Add driver"}
-          </button>
-        )}
-      </div>
+      <PageHeader
+        subtitle={
+          detail
+            ? selected?.fullName || "Driver profile"
+            : data.drivers.length +
+              (data.drivers.length === 1 ? " driver" : " drivers") +
+              " · contacts, licences and assignments"
+        }
+        back={detail ? { href: "/drivers", label: "Back to all drivers" } : undefined}
+        actions={
+          <>
+            {data.canManage && (
+              <button
+                className="primary-action"
+                onClick={() => setEditing(selected || true)}
+                aria-label={selected ? "Edit profile" : "Add driver"}
+              >
+                <Plus size={16} />
+                <span className="action-label">
+                  {selected ? "Edit profile" : "Add driver"}
+                </span>
+              </button>
+            )}
+          </>
+        }
+      />
       {detail ? (
         selected ? (
           <div className="content-grid">
@@ -461,7 +487,9 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                 </div>
                 {selected.assignedTruck ? (
                   <>
-                    <h3>{selected.assignedTruck.registration}</h3>
+                    <h3>
+                      <span className="plate">{selected.assignedTruck.registration}</span>
+                    </h3>
                     <p className="muted">
                       {selected.assignedTruck.make}{" "}
                       {selected.assignedTruck.model}
@@ -493,22 +521,17 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
       ) : (
         <>
           <div className="page-toolbar">
-            <div
-              className="field"
-              style={{ margin: 0, flex: 1, maxWidth: 400 }}
-            >
-              <label className="sr-only" htmlFor="driver-search">
-                Search drivers
-              </label>
+            <label className="search-box driver-search">
+              <Search size={16} aria-hidden="true" />
+              <span className="sr-only">Search drivers</span>
               <input
-                id="driver-search"
                 placeholder="Search name, licence or vehicle…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-            </div>
+            </label>
             <select
-              className="period-select"
+              className="filter-select"
               aria-label="Filter duty status"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
@@ -530,27 +553,40 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                   key={d.id}
                 >
                   <div className="driver-card-top">
-                    <span className="driver-avatar">
-                      <UserRound size={25} />
+                    <span className="driver-avatar" aria-hidden="true">
+                      {initials(d.fullName)}
                     </span>
                     <Status value={d.status} />
                   </div>
                   <h2>{d.fullName}</h2>
-                  <p>
-                    <Phone
-                      size={12}
-                      style={{ display: "inline", marginRight: 5 }}
-                    />
+                  <p className="driver-phone">
+                    <Phone size={12} aria-hidden="true" />
                     {d.phone}
                   </p>
+                  <LicenceLine driver={d} />
                   <footer>
-                    <span>
-                      {d.assignedTruck?.registration || "No vehicle assigned"}
-                    </span>
+                    {d.assignedTruck ? (
+                      <span className="plate">{d.assignedTruck.registration}</span>
+                    ) : (
+                      <span>No vehicle assigned</span>
+                    )}
                     <ArrowUpRight size={16} />
                   </footer>
                 </Link>
               ))}
+              {data.canManage && drivers.length < 4 && !query && status === "all" && (
+                <button
+                  type="button"
+                  className="driver-card driver-card-add"
+                  onClick={() => setEditing(true)}
+                >
+                  <span className="driver-avatar" aria-hidden="true">
+                    <Plus size={20} />
+                  </span>
+                  <strong>Add a driver</strong>
+                  <small>Contacts, licence and the vehicle they drive</small>
+                </button>
+              )}
             </div>
           ) : (
             <section className="panel">

@@ -21,12 +21,12 @@ try {
     writeFileSync('.local-db/login.txt', 'Local demo only\nEmail: ' + email + '\nPassword: ' + password + '\n')
   }
   const day = offset => new Date(Date.now() + offset * 86400000)
-  for (const [id, registration, make, model, mileage] of [
-    ['local-demo-logistics', 'DEMO L001', 'Isuzu', 'NPR', 10500],
-    ['local-demo-matatu', 'DEMO M001', 'Toyota', 'Hiace', 52000],
+  for (const [id, registration, make, model, mileage, vehicleType] of [
+    ['local-demo-logistics', 'DEMO L001', 'Isuzu', 'NPR', 10500, 'TRUCK'],
+    ['local-demo-matatu', 'DEMO M001', 'Toyota', 'Hiace', 52000, 'MATATU'],
   ]) {
-    await db.truck.upsert({ where: { id }, update: {}, create: {
-      id, registration, make, model, year: 2022, currentMileage: mileage,
+    await db.truck.upsert({ where: { id }, update: { vehicleType }, create: {
+      id, registration, make, model, year: 2022, currentMileage: mileage, vehicleType,
     } })
   }
   for (const [id, offset, status] of [

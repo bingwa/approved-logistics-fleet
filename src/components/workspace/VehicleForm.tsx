@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Loader2, ArrowRight } from "lucide-react";
+import { REQUIRED_DOCUMENTS, type VehicleKind } from "@/lib/compliance";
 export function VehicleForm({
   onSuccess,
   onBusyChange,
@@ -40,16 +41,38 @@ export function VehicleForm({
         saving.
       </div>
       <div className="form-section">
-        <div className="field">
-          <label htmlFor="registration">Registration</label>
-          <input
-            id="registration"
-            name="registration"
-            required
-            maxLength={32}
-            placeholder="e.g. KDA 123A"
-            disabled={busy}
-          />
+        <div className="details-grid">
+          <div className="field">
+            <label htmlFor="registration">Registration</label>
+            <input
+              id="registration"
+              name="registration"
+              required
+              maxLength={32}
+              placeholder="e.g. KDA 123A"
+              disabled={busy}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="vehicleType">Vehicle type</label>
+            <select
+              id="vehicleType"
+              name="vehicleType"
+              required
+              defaultValue="TRUCK"
+              disabled={busy}
+              aria-describedby="vehicleType-hint"
+            >
+              {(Object.keys(REQUIRED_DOCUMENTS) as VehicleKind[]).map((t) => (
+                <option key={t} value={t}>
+                  {t === "TRUCK" ? "Truck" : "Matatu"}
+                </option>
+              ))}
+            </select>
+            <small id="vehicleType-hint">
+              Sets the documents this vehicle must keep on file.
+            </small>
+          </div>
         </div>
         <div className="details-grid">
           {[

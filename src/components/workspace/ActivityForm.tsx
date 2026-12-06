@@ -1,6 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  DOCUMENT_LABELS,
+  REQUIRED_DOCUMENTS,
+  type RequiredDocument,
+} from "@/lib/compliance";
 import Link from "next/link";
+import { Stepper } from "./Stepper";
 import {
   Loader2,
   Plus,
@@ -38,11 +44,13 @@ export function ActivityForm({
   onSuccess,
   onBusyChange,
   initialVehicle,
+  initialDocumentType,
 }: {
   kind: Kind;
   onSuccess: () => void;
   onBusyChange?: (v: boolean) => void;
   initialVehicle?: string;
+  initialDocumentType?: string;
 }) {
   const {
     data,
@@ -61,13 +69,19 @@ export function ActivityForm({
     when: kind === "fuel" ? nowLocal() : nowLocal().slice(0, 10),
     serviceType: "SERVICE",
     category: "PREVENTIVE",
-    type: "INSURANCE",
+    type: initialDocumentType || "",
     cost: "0",
   });
   const [parts, setParts] = useState<
     Array<{ name: string; quantity: string; price: string }>
   >([]);
   const selected = data?.trucks.find((t) => t.id === values.truckId);
+  // Only the documents this vehicle type requires can be recorded against it.
+  const documentTypes = REQUIRED_DOCUMENTS[selected?.vehicleType || "TRUCK"];
+  useEffect(() => {
+    if (kind === "compliance" && !documentTypes.includes(values.type as RequiredDocument))
+      setValues((v) => ({ ...v, type: documentTypes[0] }));
+  }, [kind, documentTypes, values.type]);
   const steps =
     kind === "fuel"
       ? ["Fill-up details", "Fuel & cost", "Review & save"]
@@ -149,12 +163,7 @@ export function ActivityForm({
               name: "type",
               title: "Document type",
               required: true,
-              options: [
-                ["INSURANCE", "Insurance"],
-                ["NTSA_INSPECTION", "NTSA inspection"],
-                ["TGL_LICENSE", "Transit goods licence"],
-                ["COMMERCIAL_LICENSE", "Commercial licence"],
-              ],
+              options: documentTypes.map((t) => [t, DOCUMENT_LABELS[t]]),
             },
             {
               name: "certificate",
@@ -230,6 +239,7 @@ export function ActivityForm({
               name: "expires",
               title: "Expiry date",
               type: "date",
+              required: true,
               min: values.issued,
             },
             {
@@ -398,7 +408,7 @@ export function ActivityForm({
                 documentType: v.type,
                 certificateNumber: v.certificate,
                 issueDate: asDate(v.issued),
-                expiryDate: v.expires ? asDate(v.expires) : null,
+                expiryDate: asDate(v.expires),
                 cost: Number(v.cost),
                 issuingAuthority: v.authority,
                 notes: v.notes || null,
@@ -485,18 +495,11 @@ export function ActivityForm({
     );
   return (
     <form onSubmit={submit} noValidate aria-busy={busy}>
-      <ol className="wizard-steps">
-        {steps.map((title, i) => (
-          <li
-            key={title}
-            className={i === step ? "current" : i < step ? "complete" : ""}
-            aria-current={i === step ? "step" : undefined}
-          >
-            <span>{i < step ? <Check size={14} /> : i + 1}</span>
-            <strong>{title}</strong>
-          </li>
-        ))}
-      </ol>
+      <Stepper
+        steps={steps}
+        current={step}
+        onStep={busy ? undefined : (i) => setStep(i)}
+      />
       <div className="wizard-body" key={step}>
         {step === 0 ? (
           <>
@@ -665,22 +668,23 @@ export function ActivityForm({
         </div>
       )}
       <div className="wizard-footer">
-        <span className="muted small">Step {step + 1} of 3</span>
+        {step > 0 ? (
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={busy}
+            onClick={() => {
+              setStep(step - 1);
+              setError("");
+            }}
+          >
+            <ArrowLeft size={15} />
+            Back
+          </button>
+        ) : (
+          <span />
+        )}
         <div>
-          {step > 0 && (
-            <button
-              type="button"
-              className="secondary-action"
-              disabled={busy}
-              onClick={() => {
-                setStep(step - 1);
-                setError("");
-              }}
-            >
-              <ArrowLeft size={15} />
-              Back
-            </button>
-          )}
           <button type="submit" className="primary-action" disabled={busy}>
             {busy ? (
               <Loader2 className="spin" size={16} />
