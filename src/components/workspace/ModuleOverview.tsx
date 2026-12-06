@@ -161,7 +161,7 @@ export function ServiceOverview({
           <Empty title="No vehicles yet" text="Add a vehicle to plan its services." />
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table schedule-table">
+            <table className="data-table schedule-table stack-on-phone">
               <thead>
                 <tr>
                   <th scope="col">Vehicle</th>
@@ -182,10 +182,10 @@ export function ServiceOverview({
                       </Link>
                       <small>{r.model}</small>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <Status value={r.state} text={serviceLabels[r.state]} />
                     </td>
-                    <td>
+                    <td data-label="Next service">
                       {r.nextDue ? date(r.nextDue) : "—"}
                       {r.daysToDue !== null && (
                         <small>
@@ -193,7 +193,7 @@ export function ServiceOverview({
                         </small>
                       )}
                     </td>
-                    <td>{r.lastService ? date(r.lastService) : "None recorded"}</td>
+                    <td data-label="Last service">{r.lastService ? date(r.lastService) : "None recorded"}</td>
                     <td>
                       {canAdd && (r.state === "OVERDUE" || r.state === "DUE_SOON" || r.state === "NO_SCHEDULE") && (
                         <button

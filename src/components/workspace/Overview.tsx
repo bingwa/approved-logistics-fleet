@@ -277,6 +277,60 @@ export function Overview() {
         ))}
       </div>
       <div className="content-grid overview-grid">
+        <aside className="content-rail attention-rail" aria-label="Needs attention">
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>Needs attention</h2>
+              <span className="meta-tag">{attention.length}</span>
+            </div>
+            {attention.length ? (
+              attention.slice(0, 5).map((d) => (
+                <Link
+                  className="activity-item"
+                  href={
+                    d.documentId
+                      ? "/compliance?record=" + encodeURIComponent(d.documentId)
+                      : "/compliance?vehicle=" + encodeURIComponent(d.truckId)
+                  }
+                  key={d.truckId + d.documentType}
+                >
+                  <div>
+                    <Status
+                      value={d.state}
+                      text={
+                        d.state === "EXPIRING"
+                          ? "Due soon"
+                          : d.state === "NO_EXPIRY"
+                            ? "Check"
+                            : label(d.state)
+                      }
+                    />
+                    <span className="attention-plate">
+                      <span className="plate">{d.registration}</span>
+                    </span>
+                    <small>
+                      {DOCUMENT_LABELS[d.documentType]} · {attentionText(d)}
+                    </small>
+                  </div>
+                  <ArrowUpRight size={16} />
+                </Link>
+              ))
+            ) : (
+              <Empty
+                title="Every vehicle is covered"
+                text="All required documents are on file and in date."
+              />
+            )}
+            <Link
+              className="secondary-action"
+              style={{ width: "100%", marginTop: 20 }}
+              href="/compliance"
+            >
+              Review compliance
+              <ArrowRight size={14} />
+            </Link>
+          </section>
+        </aside>
         <div className="content-main">
           <section className="panel operating-panel">
             <div className="panel-heading">
@@ -337,7 +391,7 @@ export function Overview() {
             </div>
             {data.trucks.length ? (
               <div className="data-table-wrap">
-                <table className="data-table">
+                <table className="data-table stack-on-phone">
                   <thead>
                     <tr>
                       <th>Vehicle</th>
@@ -359,15 +413,15 @@ export function Overview() {
                             {t.make} {t.model}
                           </small>
                         </td>
-                        <td>{number(t.currentMileage)} km</td>
-                        <td>
+                        <td data-label="Odometer">{number(t.currentMileage)} km</td>
+                        <td data-label="Status">
                           <Status value={t.status || "ACTIVE"} />
                         </td>
                         <td>
                           <Link
                             className="icon-action"
-                            aria-label={"View " + t.registration}
-                            href={"/vehicles?record=" + t.id}
+                            aria-label={"Open vehicle profile for " + t.registration}
+                            href={"/vehicles/" + t.id}
                           >
                             <ArrowUpRight size={15} />
                           </Link>
@@ -426,97 +480,6 @@ export function Overview() {
             )}
           </section>
         </div>
-        <aside className="content-rail">
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Needs attention</h2>
-              <span className="meta-tag">{attention.length}</span>
-            </div>
-            {attention.length ? (
-              attention.slice(0, 5).map((d) => (
-                <Link
-                  className="activity-item"
-                  href={
-                    d.documentId
-                      ? "/compliance?record=" + encodeURIComponent(d.documentId)
-                      : "/compliance?vehicle=" + encodeURIComponent(d.truckId)
-                  }
-                  key={d.truckId + d.documentType}
-                >
-                  <div>
-                    <Status
-                      value={d.state}
-                      text={
-                        d.state === "EXPIRING"
-                          ? "Due soon"
-                          : d.state === "NO_EXPIRY"
-                            ? "Check"
-                            : label(d.state)
-                      }
-                    />
-                    <span className="attention-plate">
-                      <span className="plate">{d.registration}</span>
-                    </span>
-                    <small>
-                      {DOCUMENT_LABELS[d.documentType]} · {attentionText(d)}
-                    </small>
-                  </div>
-                  <ArrowUpRight size={16} />
-                </Link>
-              ))
-            ) : (
-              <Empty
-                title="Every vehicle is covered"
-                text="All required documents are on file and in date."
-              />
-            )}
-            <Link
-              className="secondary-action"
-              style={{ width: "100%", marginTop: 20 }}
-              href="/compliance"
-            >
-              Review compliance
-              <ArrowRight size={14} />
-            </Link>
-          </section>
-          <section className="panel" style={{ marginTop: 20 }}>
-            <div className="panel-heading">
-              <h2>Quick actions</h2>
-              <Plus size={18} />
-            </div>
-            {session?.user.role !== "VIEWER" ? (
-              <div className="detail-list">
-                {(
-                  [
-                    ["fuel", "Record a fill-up", Fuel],
-                    ["maintenance", "Log a service", Wrench],
-                    ["compliance", "Add a certificate", ShieldCheck],
-                  ] as const
-                ).map(([key, title, Icon]) => (
-                  <button
-                    className="detail-item"
-                    style={{ width: "100%", textAlign: "left" }}
-                    key={key}
-                    onClick={() => setKind(key)}
-                  >
-                    <span className="detail-icon">
-                      <Icon size={18} />
-                    </span>
-                    <div>
-                      <strong>{title}</strong>
-                    </div>
-                    <Plus size={14} />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="muted small">
-                Your account has view-only access. A fleet manager can update
-                records.
-              </p>
-            )}
-          </section>
-        </aside>
       </div>
       <Dialog
         open={!!kind}

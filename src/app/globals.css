@@ -43,6 +43,16 @@
   --weight-medium: 500;
   --weight-strong: 650;
 
+  /* Space: a 4px base. Tight inside a group, generous between groups. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
   /* Surfaces: a cool slate canvas with white working surfaces. */
   --canvas: #f3f6fb;
   --surface: #ffffff;
@@ -4343,4 +4353,154 @@ html[data-motion="reduced"] .nav-chevron {
 /* On the auth screens the way back to sign in sits on the left too. */
 .auth-top-back {
   justify-content: flex-start;
+}
+
+/* ===== Layout: one spacing scale, attention first, rows that reflow on phones ===== */
+.content-grid,
+.module-stack,
+.profile-grid,
+.report-grid {
+  gap: var(--space-5);
+}
+.kpi-grid {
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+/* Dashboard: Needs attention comes first in the DOM (and so first on a phone and for a
+   screen reader); on desktop it is placed in the right column beside the main story. */
+@media (min-width: 1001px) {
+  .overview-grid > .content-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .overview-grid > .attention-rail {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@media (max-width: 1000px) {
+  .overview-grid .attention-rail {
+    display: block;
+    margin-bottom: var(--space-5);
+  }
+}
+
+/* Phones: each table row becomes a card. The first cell (the plate) heads it, every
+   other value carries its column name, and the row's action sits in the top corner. */
+@media (max-width: 600px) {
+  .data-table.stack-on-phone thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .data-table.stack-on-phone,
+  .data-table.stack-on-phone tbody,
+  .data-table.stack-on-phone tr {
+    display: block;
+    width: 100%;
+  }
+  .data-table.stack-on-phone tr {
+    position: relative;
+    padding: var(--space-3) var(--space-1);
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table.stack-on-phone tr:last-child {
+    border-bottom: 0;
+  }
+  .data-table.stack-on-phone td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+  .data-table.stack-on-phone td:first-child {
+    display: block;
+    padding: 0 56px var(--space-2) 0;
+  }
+  .data-table.stack-on-phone td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+    font-size: var(--text-meta);
+  }
+  .data-table.stack-on-phone td:last-child:not([data-label]):not(:first-child) {
+    position: absolute;
+    top: var(--space-3);
+    right: 0;
+    padding: 0;
+  }
+  .data-table-wrap:has(.stack-on-phone) {
+    overflow: visible;
+  }
+}
+
+/* Drivers: a roster. Each card carries the licence state; a sparse roster offers the next step. */
+.driver-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.driver-card .driver-avatar,
+.driver-card-add .driver-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--action-soft);
+  color: var(--action-ink);
+  font-size: var(--text-subheading);
+}
+.driver-phone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.driver-licence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.driver-licence small {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+.driver-card footer {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+}
+.driver-card-add {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  min-height: 220px;
+  padding: var(--space-6);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--ink-2);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.driver-card-add:hover {
+  border-color: var(--action);
+  background: var(--action-soft);
+}
+.driver-card-add strong {
+  color: var(--ink);
+  font-size: var(--text-subheading);
+}
+.driver-card-add small {
+  max-width: 24ch;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
 }

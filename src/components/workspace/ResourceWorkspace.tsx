@@ -454,7 +454,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               </Empty>
             ) : (
               <div className="data-table-wrap">
-                <table className="data-table">
+                <table className="data-table stack-on-phone">
                   <thead>
                     <tr>
                       {titles.map((t) => (
@@ -475,7 +475,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                         onClick={() => setSelected(r.id)}
                       >
                         {row(r).map((v, i) => (
-                          <td key={i}>
+                          <td key={i} data-label={i ? titles[i] : undefined}>
                             {i === 0 ? (
                               <>
                                 <strong>
