@@ -29,6 +29,8 @@ import { ActivityForm } from "./ActivityForm";
 import { VehicleForm } from "./VehicleForm";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
+import { FleetOverview, FuelOverview, ServiceOverview } from "./ModuleOverview";
+import Link from "next/link";
 import { DOCUMENT_LABELS, type RequiredDocument } from "@/lib/compliance";
 import {
   useData,
@@ -50,7 +52,7 @@ const config = {
     key: "trucks",
     name: "Vehicles",
     singular: "vehicle",
-    desc: "A clear view of every active vehicle.",
+    desc: "Your fleet register, road status and papers",
     icon: Truck,
   },
   fuel: {
@@ -58,7 +60,7 @@ const config = {
     key: "fuelRecords",
     name: "Fuel records",
     singular: "fuel record",
-    desc: "Every fill-up, with the details that matter.",
+    desc: "Fill-ups, fuel economy and cost per vehicle",
     icon: Fuel,
   },
   maintenance: {
@@ -66,7 +68,7 @@ const config = {
     key: "maintenanceRecords",
     name: "Maintenance",
     singular: "service record",
-    desc: "Keep your fleet moving, one service at a time.",
+    desc: "Services, schedules and repair costs",
     icon: Wrench,
   },
   compliance: {
@@ -74,7 +76,7 @@ const config = {
     key: "data",
     name: "Compliance",
     singular: "document",
-    desc: "Stay ahead of renewals and keep your fleet covered.",
+    desc: "Required documents and renewals for every vehicle",
     icon: ShieldCheck,
   },
 };
@@ -101,6 +103,10 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     kind === "compliance" || kind === "vehicles"
       ? "/api/compliance/coverage"
       : null,
+  );
+  // Fuel and maintenance compare every vehicle, so they need the fleet list too.
+  const fleet = useData<{ trucks: RecordRow[] }>(
+    kind === "fuel" || kind === "maintenance" ? "/api/trucks" : null,
   );
   const coverageOf = new Map(
     (coverage.data?.vehicles || []).map((v) => [v.truckId, v]),
@@ -288,8 +294,31 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           </>
         }
       />
+      {kind !== "compliance" && (
+        <div className="module-stack">
+          {loading || (kind !== "vehicles" && fleet.loading) ? (
+            <section className="panel">
+              <Loading />
+            </section>
+          ) : kind === "fuel" ? (
+            <FuelOverview vehicles={fleet.data?.trucks || []} fills={records} />
+          ) : kind === "maintenance" ? (
+            <ServiceOverview
+              vehicles={fleet.data?.trucks || []}
+              services={records}
+              canAdd={canAdd}
+              onLog={(vehicle) => {
+                setPrefill({ vehicle });
+                setOpen(true);
+              }}
+            />
+          ) : (
+            <FleetOverview vehicles={records} coverage={coverage.data} />
+          )}
+        </div>
+      )}
       {kind === "compliance" && (
-        <div className="coverage-stack">
+        <div className="module-stack">
           <section className="panel">
             <div className="metric-hero">
               <div>
@@ -352,34 +381,6 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
       )}
       <div className="content-grid">
         <div className="content-main">
-          {kind !== "compliance" && (
-            <section className="panel">
-              <div className="metric-hero">
-                <div>
-                  <p className="muted small">
-                    {kind === "vehicles"
-                      ? "Active fleet"
-                      : "Total recorded spend"}
-                  </p>
-                  <div className="amount">
-                    {loading || error
-                      ? "—"
-                      : kind === "vehicles"
-                        ? number(records.length)
-                        : money(total)}
-                  </div>
-                  <p className="caption">
-                    {kind === "vehicles"
-                      ? "Vehicles available for daily operations"
-                      : records.length + " records · all recorded dates"}
-                  </p>
-                </div>
-                <div className="hero-icon">
-                  <c.icon size={27} />
-                </div>
-              </div>
-            </section>
-          )}
           <section className="panel">
             <div className="panel-heading">
               <h2>
@@ -508,6 +509,17 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                           </td>
                         ))}
                         <td>
+                          {kind === "vehicles" ? (
+                            <Link
+                              className="icon-action"
+                              style={{ width: 30, height: 30 }}
+                              href={"/vehicles/" + r.id}
+                              aria-label={"Open vehicle profile for " + r.registration}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ArrowUpRight size={14} />
+                            </Link>
+                          ) : (
                           <button
                             className="icon-action"
                             style={{ width: 30, height: 30 }}
@@ -522,6 +534,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                           >
                             <ArrowUpRight size={14} />
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -586,6 +599,14 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   </>
                 )}
                 <hr className="section-rule" />
+                {kind === "vehicles" && (
+                  <Link
+                    className="secondary-action rail-action"
+                    href={"/vehicles/" + chosen.id}
+                  >
+                    Open vehicle profile <ArrowUpRight size={14} />
+                  </Link>
+                )}
                 {(chosen.documentUrl || chosen.receiptUrl) && (
                   <a
                     className="secondary-action"

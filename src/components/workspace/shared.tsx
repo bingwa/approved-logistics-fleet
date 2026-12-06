@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 export const money = (v: unknown) =>
   "KSh " + Number(v || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 });
+// Per-unit rates (KSh per km, per litre) keep one decimal.
+export const rate = (v: unknown) =>
+  "KSh " + Number(v || 0).toLocaleString("en-KE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const number = (v: unknown) =>
   Number(v || 0).toLocaleString("en-KE", { maximumFractionDigits: 1 });
 export const date = (v: unknown) =>
@@ -126,7 +129,7 @@ const tones: Record<string, Tone> = {
   ACTIVE: "ok", VALID: "ok", COMPLETED: "ok", FULL: "ok", AVAILABLE: "ok",
   EXPIRING: "warn", PENDING: "warn", MAINTENANCE: "warn", CORRECTIVE: "warn", HIGH: "warn",
   EXPIRED: "bad", EMERGENCY: "bad", CRITICAL: "bad", MISSING: "bad",
-  COVERED: "ok", DUE_SOON: "warn", NO_EXPIRY: "warn", NOT_COVERED: "bad",
+  COVERED: "ok", DUE_SOON: "warn", NO_EXPIRY: "warn", NOT_COVERED: "bad", OVERDUE: "bad",
   SCHEDULED: "info", IN_PROGRESS: "info", ON_DUTY: "info", PREVENTIVE: "info", SERVICE: "info", MEDIUM: "info",
 };
 const toneIcons = {
@@ -207,6 +210,7 @@ export type RecordRow = {
   issuingAuthority?: string;
   status?: string;
   vehicleType?: "TRUCK" | "MATATU";
+  truckId?: string;
   current?: boolean;
   notes?: string;
   documentUrl?: string;
