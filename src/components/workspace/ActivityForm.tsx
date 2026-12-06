@@ -45,12 +45,14 @@ export function ActivityForm({
   onBusyChange,
   initialVehicle,
   initialDocumentType,
+  onDirtyChange,
 }: {
   kind: Kind;
   onSuccess: () => void;
   onBusyChange?: (v: boolean) => void;
   initialVehicle?: string;
   initialDocumentType?: string;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const {
     data,
@@ -61,6 +63,9 @@ export function ActivityForm({
   const [step, setStep] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null),
+    [checked, setChecked] = useState(false),
+    [touched, setTouched] = useState(false),
     [stage, setStage] = useState(""),
     [full, setFull] = useState(false),
     [file, setFile] = useState<File | null>(null);
@@ -95,7 +100,10 @@ export function ActivityForm({
       required: true,
       options: [
         ["", "Select a vehicle"],
-        ...(data?.trucks || []).map(
+        // Fuel can only be recorded for a vehicle on the road; services and papers for any.
+        ...(data?.trucks || [])
+          .filter((t) => kind !== "fuel" || !t.status || t.status === "ACTIVE")
+          .map(
           (t) =>
             [t.id, t.registration + " · " + t.make + " " + t.model] as [
               string,
@@ -262,55 +270,84 @@ export function ActivityForm({
   const change = (name: string, value: string) => {
     setValues((v) => ({ ...v, [name]: value }));
     setError("");
+    setFieldError((e) => (e?.field === name ? null : e));
+    setChecked(false);
+    if (!touched) {
+      setTouched(true);
+      onDirtyChange?.(true);
+    }
   };
-  function validate(fields: Field[], values: Record<string, string>) {
+  // Figures a person could mistype; each needs a second look rather than a block.
+  const capacity = selected?.vehicleType === "MATATU" ? 100 : 400;
+  const warnings =
+    kind !== "fuel"
+      ? []
+      : [
+          values.odometer &&
+          Number(values.odometer) - Number(selected?.currentMileage || 0) > 1500
+            ? `That is ${(Number(values.odometer) - Number(selected?.currentMileage || 0)).toLocaleString("en-KE")} km since the last reading. Check the odometer.`
+            : "",
+          values.litres && Number(values.litres) > capacity
+            ? `${values.litres} L is more than a ${selected?.vehicleType === "MATATU" ? "matatu" : "truck"} tank usually holds (about ${capacity} L).`
+            : "",
+          values.rate && (Number(values.rate) < 100 || Number(values.rate) > 350)
+            ? `KSh ${values.rate} per litre is outside the usual range. Check the pump price.`
+            : "",
+        ].filter(Boolean);
+  const required: Record<string, string> = {
+    truckId: "Choose the vehicle.",
+    odometer: "Enter the odometer reading in km.",
+    litres: "Enter how many litres were dispensed.",
+    rate: "Enter the price per litre.",
+    attendant: "Enter the pump attendant's name.",
+    vendor: "Enter who did the work.",
+    description: "Describe the work that was done.",
+    certificate: "Enter the certificate number.",
+    authority: "Enter who issued the document.",
+    issued: "Enter the issue date.",
+    expires: "Enter the expiry date.",
+  };
+  function validate(
+    fields: Field[],
+    values: Record<string, string>,
+  ): { field: string; message: string } | null {
+    const at = (field: string, message: string) => ({ field, message });
     for (const f of fields) {
       const v = values[f.name] || "";
       if (f.required && !v.trim())
-        return "Enter " + f.title.toLowerCase() + ".";
+        return at(f.name, required[f.name] || "Enter " + f.title.toLowerCase() + ".");
+      if (!v || f.type !== "number") continue;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return at(f.name, f.title + " must be a number.");
+      if (kind === "fuel" && f.name === "odometer" && n < Number(selected?.currentMileage || 0))
+        return at(
+          f.name,
+          `Odometer must be at least ${Number(selected?.currentMileage || 0).toLocaleString("en-KE")} km, the last reading.`,
+        );
+      if (f.step === 1 && !Number.isInteger(n)) return at(f.name, f.title + " must be a whole number.");
+      if (n < Number(f.min ?? 0))
+        return at(f.name, f.title + " must be at least " + Number(f.min ?? 0).toLocaleString("en-KE") + ".");
+      if (n > Number(f.max ?? Number.MAX_VALUE))
+        return at(f.name, f.title + " looks too large. Check the figure.");
+    }
+    for (const f of fields)
       if (
-        v &&
-        f.type === "number" &&
-        (!Number.isFinite(Number(v)) ||
-          Number(v) < Number(f.min ?? 0) ||
-          Number(v) > Number(f.max ?? Number.MAX_VALUE) ||
-          (f.step === 1 && !Number.isInteger(Number(v))))
-      )
-        return "Check " + f.title.toLowerCase() + ".";
-      if (
-        v &&
+        values[f.name] &&
         f.max &&
         ["date", "datetime-local"].includes(f.type || "") &&
-        v > String(f.max)
+        values[f.name] > String(f.max)
       )
-        return f.title + " cannot be in the future.";
-    }
-    if (
-      kind === "maintenance" &&
-      values.description &&
-      values.description.trim().length < 10
-    )
-      return "Describe the work in at least 10 characters.";
-    if (
-      kind === "fuel" &&
-      values.odometer &&
-      Number(values.odometer) < Number(selected?.currentMileage || 0)
-    )
-      return "The odometer cannot be below the last recorded mileage.";
-    if (
-      kind === "compliance" &&
-      values.expires &&
-      values.expires <= values.issued
-    )
-      return "Expiry must be after the issue date.";
-    if (
-      kind === "maintenance" &&
-      values.nextService &&
-      values.nextService <= values.when
-    )
-      return "The next service must be after this service.";
+        return at(f.name, f.title + " cannot be in the future.");
+    const names = fields.map((f) => f.name);
+    if (kind === "maintenance" && names.includes("description") && values.description && values.description.trim().length < 10)
+      return at("description", "Describe the work in at least 10 characters.");
+    if (kind === "compliance" && names.includes("expires") && values.expires && values.expires <= values.issued)
+      return at("expires", "Expiry must be after the issue date.");
+    if (kind === "maintenance" && names.includes("nextService") && values.nextService && values.nextService <= values.when)
+      return at("nextService", "The next service must be after this service.");
     if (
       step >= 1 &&
+      kind === "maintenance" &&
       parts.some(
         (p) =>
           !p.name.trim() ||
@@ -320,8 +357,8 @@ export function ActivityForm({
           Number(p.price) < 0,
       )
     )
-      return "Complete every part name, whole quantity and unit cost.";
-    return "";
+      return at("parts", "Complete every part name, whole quantity and unit cost.");
+    return null;
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -338,7 +375,20 @@ export function ActivityForm({
       nextValues,
     );
     if (problem) {
-      setError(problem);
+      // Show the step that holds the problem and put focus on the field.
+      const onBasics = basics.some((b) => b.name === problem.field);
+      if (step === 2) setStep(onBasics ? 0 : 1);
+      if (problem.field === "parts") {
+        setError(problem.message);
+        return;
+      }
+      setFieldError(problem);
+      setError("");
+      window.setTimeout(() => document.getElementById("activity-" + problem.field)?.focus(), 50);
+      return;
+    }
+    if (step === 2 && warnings.length && !checked) {
+      setError("Confirm the figures flagged above before saving.");
       return;
     }
     if (step < 2) {
@@ -447,6 +497,8 @@ export function ActivityForm({
       ) => change(f.name, e.target.value),
       required: f.required,
       disabled: busy,
+      "aria-invalid": fieldError?.field === f.name || undefined,
+      "aria-describedby": fieldError?.field === f.name ? "activity-" + f.name + "-error" : undefined,
     };
     return (
       <div
@@ -476,6 +528,11 @@ export function ActivityForm({
             step={f.step}
             maxLength={200}
           />
+        )}
+        {fieldError?.field === f.name && (
+          <small className="field-error" id={"activity-" + f.name + "-error"}>
+            {fieldError.message}
+          </small>
         )}
       </div>
     );
@@ -659,6 +716,27 @@ export function ActivityForm({
               <span>Total recorded cost</span>
               <strong>{money(total)}</strong>
             </div>
+            {warnings.length > 0 && (
+              <div className="plausibility" role="group" aria-labelledby="plausibility-title">
+                <strong id="plausibility-title">Check these figures before saving</strong>
+                <ul>
+                  {warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+                <label className="plausibility-confirm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      setChecked(e.target.checked);
+                      setError("");
+                    }}
+                  />
+                  The figures are correct
+                </label>
+              </div>
+            )}
           </>
         )}
       </div>

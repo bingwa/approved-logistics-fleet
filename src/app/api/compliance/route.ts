@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     if (!await getAppSession()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const truckId = request.nextUrl.searchParams.get('truckId')
     const documents = await prisma.complianceDocument.findMany({
-      where: truckId && truckId !== 'all' ? { truckId } : {},
+      where: { voidedAt: null, ...(truckId && truckId !== 'all' ? { truckId } : {}) },
       include, orderBy: { createdAt: 'desc' },
     })
     const now = new Date()

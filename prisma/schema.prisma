@@ -47,6 +47,9 @@ model FuelRecord {
   attendantName     String
   receiptNumber     String?
   receiptUrl        String?
+  voidedAt           DateTime?
+  voidReason         String?
+  voidedById         String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   
@@ -74,6 +77,9 @@ model MaintenanceRecord {
   receiptUrl          String?
   status              MaintenanceStatus @default(SCHEDULED)
   createdBy           String
+  voidedAt           DateTime?
+  voidReason         String?
+  voidedById         String?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
   user                User              @relation(fields: [createdBy], references: [id])
@@ -114,6 +120,9 @@ model ComplianceDocument {
   documentUrl        String?
   notes              String?
   daysToExpiry       Int           @default(0)
+  voidedAt           DateTime?
+  voidReason         String?
+  voidedById         String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   truck              Truck         @relation(fields: [truckId], references: [id], onDelete: Cascade)

@@ -4504,3 +4504,108 @@ html[data-motion="reduced"] .nav-chevron {
   color: var(--ink-3);
   font-size: var(--text-meta);
 }
+
+/* ===== Hardening: errors at the field, a second look at odd figures, nothing lost by accident ===== */
+.field [aria-invalid="true"] {
+  border-color: var(--bad-solid);
+  box-shadow: 0 0 0 3px var(--bad-soft);
+}
+.field .field-error,
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--bad-ink);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-medium);
+}
+.plausibility {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px var(--warn-border);
+  color: var(--warn-ink);
+}
+.plausibility ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink);
+  font-size: var(--text-label);
+}
+.plausibility-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+.plausibility-confirm input {
+  width: 18px;
+  height: 18px;
+}
+.discard-confirm {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px var(--warn-border);
+  color: var(--warn-ink);
+}
+.discard-confirm strong,
+.discard-confirm span {
+  display: block;
+}
+.discard-confirm strong {
+  color: var(--ink);
+}
+.discard-confirm span {
+  color: var(--ink-2);
+  font-size: var(--text-label);
+}
+.discard-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.danger-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bad-solid);
+  color: var(--on-solid);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  transition: background-color 150ms ease;
+}
+.danger-action:hover {
+  background: var(--bad-ink);
+}
+.danger-text {
+  color: var(--bad-ink);
+}
+.rail-manage {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.rail-manage small {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}

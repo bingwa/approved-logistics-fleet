@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { InertBackground } from "./use-inert-background"
 
 function Dialog({
   ...props
@@ -65,6 +66,7 @@ function DialogContent({
         )}
         {...props}
       >
+        <InertBackground />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close

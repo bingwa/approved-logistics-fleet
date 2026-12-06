@@ -13,13 +13,6 @@ import {
   Wrench,
 } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -29,6 +22,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { DOCUMENT_LABELS, type CoverageCell } from "@/lib/compliance";
 import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
 import { ActivityForm } from "./ActivityForm";
+import { FormDialog } from "./FormDialog";
 import type { Coverage } from "./ComplianceCoverage";
 import { Empty, Failure, Loading, Status, date, label, money, number, rate, useData, type RecordRow } from "./shared";
 import { toast } from "sonner";
@@ -314,15 +308,14 @@ export function VehicleProfile({ id }: { id: string }) {
           )}
         </section>
       </div>
-      <Dialog
+      <FormDialog
         open={!!form}
-        onOpenChange={(open) => {
-          if (!open && !saving) setForm(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
+        onClose={() => setForm(null)}
+        busy={saving}
+        noun={form?.kind === "fuel" ? "fill-up" : form?.kind === "maintenance" ? "service record" : "document"}
+        description={<>For {v.registration}. Capture the details once.</>}
+        title={
+          <>
               {form?.kind === "fuel"
                 ? "Record a fill-up"
                 : form?.kind === "maintenance"
@@ -330,20 +323,22 @@ export function VehicleProfile({ id }: { id: string }) {
                   : form?.type
                     ? "Record " + (DOCUMENT_LABELS[form.type as keyof typeof DOCUMENT_LABELS] || "document")
                     : "Add a document"}
-            </DialogTitle>
-            <DialogDescription>For {v.registration}. Capture the details once.</DialogDescription>
-          </DialogHeader>
-          {form && (
+          </>
+        }
+      >
+        {(markDirty) =>
+          form && (
             <ActivityForm
               kind={form.kind}
               onSuccess={saved}
               onBusyChange={setSaving}
+              onDirtyChange={markDirty}
               initialVehicle={v.id}
               initialDocumentType={form.type}
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      </FormDialog>
     </>
   );
 }

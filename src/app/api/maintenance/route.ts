@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     console.log('📊 Query params:', { truckId })
 
     // Build query conditions
-    let whereConditions: any = {}
+    let whereConditions: any = { voidedAt: null }
     if (truckId && truckId !== 'all') {
       whereConditions.truckId = truckId
     }

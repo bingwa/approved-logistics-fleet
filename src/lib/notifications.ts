@@ -11,10 +11,11 @@ export async function syncNotifications(userId: string, attempt = 0): Promise<vo
       select: { id: true, registration: true, make: true, model: true, vehicleType: true },
     }),
     prisma.complianceDocument.findMany({
+      where: { voidedAt: null },
       select: { id: true, truckId: true, documentType: true, issueDate: true, expiryDate: true, createdAt: true },
     }),
     prisma.maintenanceRecord.findMany({
-      where: { nextServiceDue: { lte: soon }, status: { not: "CANCELLED" } },
+      where: { nextServiceDue: { lte: soon }, status: { not: "CANCELLED" }, voidedAt: null },
       include: { truck: { select: { registration: true } } },
     }),
   ]);

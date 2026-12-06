@@ -1,6 +1,7 @@
 "use client";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Stepper } from "./Stepper";
+import { FormDialog } from "./FormDialog";
 import { complianceState } from "@/lib/compliance";
 import { useState } from "react";
 import Link from "next/link";
@@ -25,13 +26,6 @@ import {
   date,
   label,
 } from "./shared";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { toast } from "sonner";
 const initials = (name: string) =>
   name
@@ -62,6 +56,14 @@ function LicenceLine({ driver }: { driver: Driver }) {
     </div>
   );
 }
+// Kenyan driving licence categories (NTSA), grouped by vehicle family.
+const LICENCE_CLASSES: Array<[string, string[]]> = [
+  ["Motorcycles", ["A1", "A2", "A3"]],
+  ["Light vehicles", ["B1", "B2", "B3"]],
+  ["Trucks", ["C1", "C", "CE"]],
+  ["Public service vehicles", ["D1", "D2", "D3"]],
+  ["Special categories", ["E", "F", "G"]],
+];
 type Driver = {
   id: string;
   fullName: string;
@@ -93,11 +95,13 @@ function DriverEditor({
   accounts,
   onSaved,
   onBusy,
+  onDirtyChange,
 }: {
   driver?: Driver;
   accounts: Directory["accounts"];
   onSaved: () => void;
   onBusy: (v: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const {
     data,
@@ -194,7 +198,7 @@ function DriverEditor({
   if (loading) return <Loading />;
   if (loadError) return <Failure error={loadError} retry={reload} />;
   return (
-    <form onSubmit={submit} aria-busy={busy}>
+    <form onSubmit={submit} aria-busy={busy} onChange={() => onDirtyChange?.(true)}>
       <Stepper
         steps={["Personal details", "Licence & assignment", "Review & save"]}
         current={step}
@@ -210,6 +214,30 @@ function DriverEditor({
                     {String(title)}
                     {!required && " · optional"}
                   </label>
+                  {key === "licenseClass" ? (
+                    <select
+                      name="licenseClass"
+                      id="driver-licenseClass"
+                      disabled={busy}
+                      required
+                      value={v.licenseClass}
+                      onChange={(e) => setV({ ...v, licenseClass: e.target.value })}
+                    >
+                      <option value="">Choose a class</option>
+                      {v.licenseClass && !LICENCE_CLASSES.some(([, codes]) => codes.includes(v.licenseClass)) && (
+                        <option value={v.licenseClass}>{v.licenseClass} (as recorded)</option>
+                      )}
+                      {LICENCE_CLASSES.map(([group, codes]) => (
+                        <optgroup key={group} label={group}>
+                          {codes.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  ) : (
                   <input
                     name={String(key)}
                     disabled={busy}
@@ -227,6 +255,7 @@ function DriverEditor({
                         : 100
                     }
                   />
+                  )}
                 </div>
               ))}
             </div>
@@ -606,36 +635,29 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
           )}
         </>
       )}
-      <Dialog
+      <FormDialog
         open={!!editing}
-        onOpenChange={(v) => {
-          if (!v && !busy) setEditing(null);
-        }}
+        onClose={() => setEditing(null)}
+        busy={busy}
+        noun={editing !== true && editing ? "change" : "driver"}
+        title={editing !== true && editing ? "Edit driver profile" : "Add a driver"}
+        description="Keep your team’s details accurate and ready for the road."
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editing !== true && editing
-                ? "Edit driver profile"
-                : "Add a driver"}
-            </DialogTitle>
-            <DialogDescription>
-              Keep your team’s details accurate and ready for the road.
-            </DialogDescription>
-          </DialogHeader>
-          {editing && (
+        {(markDirty) =>
+          editing && (
             <DriverEditor
               driver={editing === true ? undefined : editing}
               accounts={data.accounts || []}
               onBusy={setBusy}
+              onDirtyChange={markDirty}
               onSaved={() => {
                 setEditing(null);
                 reload();
               }}
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      </FormDialog>
     </>
   );
 }
