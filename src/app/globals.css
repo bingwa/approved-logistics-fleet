@@ -30,6 +30,19 @@
   color-scheme: light;
   --radius: 16px;
 
+  /* Type: Inter only. Roles, not sizes: one hero figure per page, then title, heading, body, meta. */
+  --text-figure-xl: 40px;
+  --text-figure: 28px;
+  --text-title: 22px;
+  --text-heading: 17px;
+  --text-subheading: 15px;
+  --text-body: 14px;
+  --text-label: 13px;
+  --text-meta: 12px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 650;
+
   /* Surfaces: a cool slate canvas with white working surfaces. */
   --canvas: #f3f6fb;
   --surface: #ffffff;
@@ -152,7 +165,7 @@ a svg {
 .brand {
   display: inline-flex;
   align-items: center;
-  font-weight: 700;
+  font-weight: 650;
 }
 .brand-mark i {
   width: 13px;
@@ -165,12 +178,11 @@ a svg {
   width: 10px;
 }
 .eyebrow {
-  font-size: 11px;
-  letter-spacing: 2px;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: 650;
 }
 .auth-story p {
-  font-size: 16px;
+  font-size: var(--text-subheading);
   line-height: 1.7;
   max-width: 340px;
 }
@@ -184,7 +196,7 @@ a svg {
   justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--text-label);
   color: var(--ink-3);
 }
 .auth-top a {
@@ -211,14 +223,13 @@ a svg {
   margin-bottom: 26px;
 }
 .auth-form-wrap h2 {
-  letter-spacing: -1.1px;
   font-size: 32px;
   line-height: 1.2;
   margin-bottom: 14px;
 }
 .auth-intro {
   color: var(--ink-3);
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1.7;
   margin-bottom: 32px;
   max-width: 360px;
@@ -227,7 +238,7 @@ a svg {
   margin-bottom: 20px;
 }
 .field label {
-  font-size: 13px;
+  font-size: var(--text-label);
   font-weight: 500;
   display: block;
   margin-bottom: 8px;
@@ -275,7 +286,7 @@ a svg {
   gap: 5px;
   align-items: center;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--text-meta);
 }
 .field .field-valid {
   color: var(--ok-ink);
@@ -289,7 +300,7 @@ a svg {
   justify-content: center;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .secondary-action {
   background: var(--surface-sunken);
@@ -299,7 +310,7 @@ a svg {
   gap: 8px;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .secondary-action:hover {
   background: var(--surface-sunken);
@@ -312,7 +323,7 @@ a svg {
   border: 0;
 }
 .auth-note {
-  font-size: 11px;
+  font-size: var(--text-meta);
   line-height: 1.7;
   text-align: center;
   color: var(--ink-3);
@@ -322,7 +333,7 @@ a svg {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  font-size: 11px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
 }
 .auth-mobile-brand {
@@ -333,7 +344,7 @@ a svg {
   gap: 10px;
   padding: 14px;
   border-radius: 12px;
-  font-size: 13px;
+  font-size: var(--text-label);
   margin: 16px 0;
   line-height: 1.6;
 }
@@ -351,7 +362,7 @@ a svg {
 }
 .auth-success p {
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-label);
   margin-bottom: 24px;
 }
 .auth-success .text-action {
@@ -396,7 +407,7 @@ a svg {
   padding: 12px 14px;
   min-height: 44px;
   border-radius: 25px;
-  font-size: 13px;
+  font-size: var(--text-label);
   color: var(--ink-2);
 }
 .desktop-sidebar nav a:hover,
@@ -467,9 +478,8 @@ a svg {
   align-items: center;
 }
 .page-toolbar h2 {
-  font-size: 17px;
+  font-size: var(--text-heading);
   font-weight: 500;
-  letter-spacing: -0.4px;
 }
 .content-grid {
   display: grid;
@@ -488,14 +498,13 @@ a svg {
 }
 .panel h2,
 .panel h3 {
-  font-size: 15px;
-  letter-spacing: -0.2px;
+  font-size: var(--text-subheading);
 }
 .muted {
   color: var(--ink-3);
 }
 .small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .metric-hero {
   display: flex;
@@ -510,7 +519,7 @@ a svg {
   font-variant-numeric: tabular-nums;
 }
 .metric-hero .caption {
-  font-size: 12px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
 }
 .hero-icon {
@@ -535,13 +544,12 @@ a svg {
 }
 .metric-tile strong {
   display: block;
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 500;
-  letter-spacing: -0.5px;
 }
 .metric-tile small {
   display: block;
-  font-size: 10px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   margin-top: 5px;
 }
@@ -550,10 +558,10 @@ a svg {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 .rail-label small {
-  font-size: 10px;
+  font-size: var(--text-meta);
   color: var(--action-ink);
 }
 .detail-list {
@@ -590,7 +598,7 @@ a svg {
   margin-top: 3px;
 }
 .rail-note {
-  font-size: 11px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   line-height: 1.7;
   padding: 16px 6px;
@@ -619,7 +627,7 @@ a svg {
   border: 0;
   outline: 0;
   width: 100%;
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .filter-select {
   background: var(--canvas);
@@ -627,7 +635,7 @@ a svg {
   border-radius: 12px;
   padding: 11px 12px;
   max-width: 180px;
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .data-table-wrap {
   overflow: auto;
@@ -654,7 +662,7 @@ a svg {
 .data-table small {
   display: block;
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: var(--text-meta);
   margin-top: 4px;
 }
 .table-footer {
@@ -662,7 +670,7 @@ a svg {
   justify-content: space-between;
   align-items: center;
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: var(--text-meta);
   margin-top: 18px;
   gap: 12px;
 }
@@ -679,12 +687,12 @@ a svg {
   margin-bottom: 3px;
 }
 .empty-state h3 {
-  font-size: 16px;
+  font-size: var(--text-subheading);
   font-weight: 500;
 }
 .empty-state p {
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
   max-width: 320px;
 }
 @keyframes pulse {
@@ -698,19 +706,18 @@ a svg {
   gap: 20px;
 }
 .details-grid dt {
-  font-size: 11px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   margin-bottom: 5px;
 }
 .details-grid dd {
-  font-size: 13px;
+  font-size: var(--text-label);
   margin: 0;
   overflow-wrap: anywhere;
 }
 .detail-title {
-  font-size: 23px;
+  font-size: var(--text-title);
   font-weight: 500;
-  letter-spacing: -0.8px;
   margin: 14px 0 22px;
 }
 .inline-notice {
@@ -718,7 +725,7 @@ a svg {
   color: var(--action-ink);
   border-radius: 12px;
   padding: 14px;
-  font-size: 12px;
+  font-size: var(--text-meta);
   line-height: 1.6;
 }
 .toggle-row {
@@ -734,11 +741,11 @@ a svg {
 }
 .toggle-row strong {
   font-weight: 500;
-  font-size: 13px;
+  font-size: var(--text-label);
   display: block;
 }
 .toggle-row small {
-  font-size: 11px;
+  font-size: var(--text-meta);
 }
 .report-grid {
   display: grid;
@@ -755,11 +762,11 @@ a svg {
   border-radius: 22px;
 }
 .report-card h3 {
-  font-size: 17px;
+  font-size: var(--text-heading);
   font-weight: 500;
 }
 .report-card p {
-  font-size: 12px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   line-height: 1.7;
 }
@@ -797,7 +804,7 @@ a svg {
   padding-right: 30px;
 }
 [data-slot="dialog-description"] {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 [data-slot="input"],
 textarea {
@@ -815,7 +822,7 @@ textarea {
   border-radius: 16px;
 }
 .workspace-content form h3 {
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 .workspace-content form [class*="bg-blue"],
 .workspace-content form [class*="bg-green"] {
@@ -920,10 +927,10 @@ textarea {
     padding: 13px 10px;
   }
   .metric-tile strong {
-    font-size: 17px;
+    font-size: var(--text-heading);
   }
   .metric-tile small {
-    font-size: 9px;
+    font-size: var(--text-meta);
   }
   .report-grid {
     grid-template-columns: 1fr;
@@ -935,14 +942,14 @@ textarea {
     margin-top: 16px;
   }
   .auth-top {
-    font-size: 12px;
+    font-size: var(--text-meta);
     justify-content: flex-start;
   }
   .auth-form-wrap h2 {
-    font-size: 30px;
+    font-size: var(--text-figure);
   }
   .auth-footer {
-    font-size: 10px;
+    font-size: var(--text-meta);
   }
   .primary-action,
   .secondary-action {
@@ -1004,23 +1011,22 @@ textarea {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-meta);
   margin-bottom: 12px;
 }
 .attachment-field input {
-  font-size: 11px;
+  font-size: var(--text-meta);
   max-width: 100%;
 }
 .attachment-field small {
   display: block;
-  font-size: 10px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   margin-top: 8px;
 }
 .cost-summary strong {
-  font-size: 24px;
+  font-size: var(--text-title);
   font-weight: 500;
-  letter-spacing: -0.5px;
 }
 .details-grid .field {
   min-width: 0;
@@ -1046,19 +1052,19 @@ textarea {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .data-table th,
 .data-table small,
 .table-footer {
-  font-size: 11px;
+  font-size: var(--text-meta);
 }
 .metric-tile small {
-  font-size: 11px;
+  font-size: var(--text-meta);
 }
 .rail-note,
 .detail-item small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 @media (max-width: 760px) {
   .field input,
@@ -1098,7 +1104,6 @@ textarea:focus-visible {
   background: var(--on-solid);
 }
 .workspace-header h1 {
-  letter-spacing: -0.8px;
 }
 .panel,
 .metric-tile,
@@ -1140,7 +1145,6 @@ textarea:focus-visible {
   box-shadow: 0 10px 30px #243c601a;
 }
 .metric-hero .amount {
-  letter-spacing: -2px;
 }
 .cost-summary {
   display: flex;
@@ -1149,7 +1153,7 @@ textarea:focus-visible {
   padding: 18px;
   border-radius: 14px;
   margin-top: 18px;
-  font-size: 13px;
+  font-size: var(--text-label);
   background: var(--action-soft);
   border: 1px solid var(--action-border);
   color: var(--action-ink);
@@ -1185,7 +1189,7 @@ textarea:focus-visible {
   color: var(--ink-3);
 }
 .field-label a {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 input::placeholder,
 textarea::placeholder {
@@ -1239,9 +1243,8 @@ textarea::placeholder {
 .auth-story h1 {
   line-height: 1.08;
   margin: 18px 0 24px;
-  font-weight: 600;
+  font-weight: 650;
   font-size: clamp(36px, 4vw, 62px);
-  letter-spacing: -2.3px;
   max-width: 550px;
 }
 .auth-story p {
@@ -1249,8 +1252,7 @@ textarea::placeholder {
 }
 .auth-story .eyebrow {
   color: var(--nav-ink);
-  font-size: 10px;
-  letter-spacing: 1.8px;
+  font-size: var(--text-meta);
 }
 .auth-photo-caption {
   margin-top: auto;
@@ -1262,10 +1264,10 @@ textarea::placeholder {
   border-radius: 16px;
 }
 .auth-photo-caption p {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .auth-photo-caption strong {
-  font-size: 15px;
+  font-size: var(--text-subheading);
 }
 .photo-caption-icon {
   display: grid;
@@ -1282,7 +1284,7 @@ textarea::placeholder {
   gap: 16px;
   margin-top: auto;
   color: var(--nav-ink);
-  font-size: 10px;
+  font-size: var(--text-meta);
 }
 .auth-panel {
   display: flex;
@@ -1310,8 +1312,7 @@ textarea::placeholder {
   padding: 28px;
 }
 [data-slot="dialog-title"] {
-  letter-spacing: -0.5px;
-  font-size: 21px;
+  font-size: var(--text-title);
 }
 [data-slot="dialog-description"] {
   padding-right: 20px;
@@ -1362,13 +1363,13 @@ textarea::placeholder {
   margin: 0 0 24px;
 }
 .review-grid dt {
-  font-size: 11px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   margin-bottom: 3px;
 }
 .review-grid dd {
   margin: 0;
-  font-weight: 550;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .unread-dot {
@@ -1407,7 +1408,7 @@ textarea::placeholder {
   margin-top: 3px;
 }
 .activity-item > span {
-  font-weight: 550;
+  font-weight: 500;
 }
 .driver-grid {
   display: grid;
@@ -1430,7 +1431,7 @@ textarea::placeholder {
   margin-bottom: 4px;
 }
 .driver-card p {
-  font-size: 12px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
 }
 .driver-card footer {
@@ -1440,7 +1441,7 @@ textarea::placeholder {
   display: flex;
   justify-content: space-between;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .profile-banner {
   display: flex;
@@ -1451,7 +1452,7 @@ textarea::placeholder {
 .profile-banner .driver-avatar {
   width: 76px;
   height: 76px;
-  font-size: 26px;
+  font-size: var(--text-figure);
 }
 .settings-cards {
   display: grid;
@@ -1461,7 +1462,7 @@ textarea::placeholder {
 .settings-cards .panel p {
   color: var(--ink-3);
   margin: 10px 0 20px;
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .settings-cards .panel footer {
   display: flex;
@@ -1470,7 +1471,7 @@ textarea::placeholder {
   gap: 12px;
 }
 .settings-summary {
-  font-size: 12px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
 }
 .toggle-row small {
@@ -1525,7 +1526,6 @@ html[data-motion="reduced"] *::after {
   }
   .auth-story h1 {
     font-size: 32px;
-    letter-spacing: -1px;
     margin: 10px 0;
   }
   .auth-story-copy > p,
@@ -1559,7 +1559,7 @@ html[data-motion="reduced"] *::after {
     justify-content: flex-end;
   }
   .activity-item > span {
-    font-size: 11px;
+    font-size: var(--text-meta);
   }
   .settings-cards {
     gap: 14px;
@@ -1599,14 +1599,14 @@ html[data-density="compact"] .data-table td {
   gap: 14px;
 }
 .desktop-sidebar nav a {
-  font-size: 14px;
+  font-size: var(--text-body);
   min-height: 46px;
 }
 .user-card small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .user-card strong {
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .period-select {
   border: 1px solid var(--border);
@@ -1614,14 +1614,14 @@ html[data-density="compact"] .data-table td {
   padding: 8px 12px;
   max-width: 150px;
   height: 42px;
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .primary-action,
 .secondary-action {
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .panel h2 {
-  font-size: 16px;
+  font-size: var(--text-subheading);
   font-weight: 650;
 }
 .panel-heading {
@@ -1640,7 +1640,7 @@ html[data-density="compact"] .data-table td {
   align-items: center;
   justify-content: space-between;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-label);
   line-height: 1.4;
 }
 .kpi-card .detail-icon {
@@ -1670,37 +1670,37 @@ html[data-density="compact"] .data-table td {
   color: var(--ink-3);
 }
 .cost-ledger strong {
-  font-size: 14px;
+  font-size: var(--text-body);
   white-space: nowrap;
 }
 .activity-item strong {
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 .activity-item small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .activity-item > span {
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .data-table th {
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .data-table td small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .detail-item strong {
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 .detail-item small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .small,
 .rail-note {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .page-toolbar p {
-  font-size: 13px;
+  font-size: var(--text-label);
   color: var(--ink-3);
 }
 @media (min-width: 1800px) {
@@ -1776,10 +1776,10 @@ html[data-density="compact"] .data-table td {
     gap: 8px;
   }
   .kpi-card small {
-    font-size: 11px;
+    font-size: var(--text-meta);
   }
   .kpi-top {
-    font-size: 12px;
+    font-size: var(--text-meta);
   }
   .kpi-card .detail-icon {
     display: none;
@@ -1807,7 +1807,7 @@ html[data-density="compact"] .data-table td {
 /* Full-screen workspace. White surfaces, one neutral, one action colour. */
 body {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   background: var(--canvas);
@@ -1921,7 +1921,7 @@ body:has(.app-canvas) {
   color: var(--foreground);
   background: none;
   box-shadow: none;
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 500;
 }
 .desktop-sidebar nav a[aria-current],
@@ -1963,7 +1963,7 @@ body:has(.app-canvas) {
   width: 35px;
   height: 35px;
   border-radius: 50%;
-  font-size: 11px;
+  font-size: var(--text-meta);
   flex-shrink: 0;
   background: var(--muted);
   color: var(--foreground);
@@ -1973,9 +1973,8 @@ body:has(.app-canvas) {
 .brand {
   white-space: nowrap;
   gap: 10px;
-  letter-spacing: -1px;
   color: var(--foreground);
-  font-size: 25px;
+  font-size: var(--text-figure);
 }
 .brand-mark {
   display: flex;
@@ -2008,7 +2007,7 @@ body:has(.app-canvas) {
   box-shadow: none;
 }
 .workspace-header h1 {
-  font-size: 24px;
+  font-size: var(--text-title);
   font-weight: 650;
 }
 .workspace-content {
@@ -2053,7 +2052,7 @@ body:has(.app-canvas) {
 }
 .panel h2,
 .panel h3 {
-  font-weight: 600;
+  font-weight: 650;
   color: var(--foreground);
 }
 .kpi-card {
@@ -2068,9 +2067,8 @@ body:has(.app-canvas) {
   gap: 10px;
 }
 .kpi-card strong {
-  letter-spacing: -1px;
-  font-size: 30px;
-  font-weight: 600;
+  font-size: var(--text-figure);
+  font-weight: 650;
 }
 .kpi-card small,
 .kpi-top,
@@ -2087,7 +2085,7 @@ body:has(.app-canvas) {
   color: var(--muted-foreground);
 }
 .kpi-card small {
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .kpi-card:hover {
   background: var(--surface);
@@ -2123,7 +2121,7 @@ body:has(.app-canvas) {
   border: 0;
   box-shadow: none;
   border-radius: 8px;
-  font-weight: 600;
+  font-weight: 650;
 }
 .primary-action:hover {
   background: var(--primary);
@@ -2151,7 +2149,7 @@ body:has(.app-canvas) {
   transform: scale(0.97);
 }
 .text-action {
-  font-size: 13px;
+  font-size: var(--text-label);
   color: var(--primary);
 }
 .text-action:hover {
@@ -2190,8 +2188,8 @@ body:has(.app-canvas) {
   border-radius: 999px;
   background: var(--tone-soft);
   color: var(--tone-ink);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: 650;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -2234,7 +2232,7 @@ body:has(.app-canvas) {
   border-radius: 999px;
   background: var(--surface-sunken);
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -2254,8 +2252,8 @@ body:has(.app-canvas) {
   border-radius: 999px;
   background: var(--bad-solid);
   color: var(--on-solid);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--text-meta);
+  font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -2268,8 +2266,8 @@ body:has(.app-canvas) {
   align-items: center;
   gap: 8px;
   margin: 6px 0 6px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--text-body);
+  font-weight: 650;
   color: var(--ink-2);
 }
 .coverage-table tbody tr {
@@ -2294,7 +2292,7 @@ body:has(.app-canvas) {
   background: var(--muted);
 }
 .plate {
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
 }
@@ -2306,7 +2304,7 @@ body:has(.app-canvas) {
 .coverage-cell small {
   margin: 0;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
   white-space: nowrap;
 }
 .coverage-open {
@@ -2320,7 +2318,7 @@ body:has(.app-canvas) {
 }
 .coverage-action {
   min-height: 32px;
-  font-weight: 600;
+  font-weight: 650;
 }
 /* The renewal prompt in the details rail carries its document's tone. */
 .renew-item {
@@ -2334,7 +2332,7 @@ body:has(.app-canvas) {
 }
 .renew-item small {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .renew-item .primary-action {
   justify-self: start;
@@ -2387,7 +2385,7 @@ body:has(.app-canvas) {
     content: attr(data-label);
     padding-top: 4px;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--text-label);
   }
   /* Pill and action share a line; the date sits beneath them. */
   .coverage-cell {
@@ -2415,7 +2413,7 @@ body:has(.app-canvas) {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--text-label);
   min-height: 40px;
   padding: 8px;
   border-radius: 8px;
@@ -2428,11 +2426,10 @@ body:has(.app-canvas) {
   color: var(--muted-foreground);
 }
 .spend-total {
-  letter-spacing: -1.5px;
   line-height: 1.3;
   margin-top: 7px;
   font-size: 36px;
-  font-weight: 600;
+  font-weight: 650;
 }
 .data-table :is(th, td), .activity-item, .detail-item, .toggle-row, .driver-card footer, .wizard-footer, .cost-summary, .review-grid, .cost-ledger {
   border: 0;
@@ -2446,7 +2443,7 @@ body:has(.app-canvas) {
   background: var(--muted);
 }
 .data-table td {
-  font-size: 14px;
+  font-size: var(--text-body);
   padding-top: 18px;
   padding-bottom: 18px;
 }
@@ -2469,7 +2466,7 @@ button.detail-item:hover > svg {
 }
 .activity-item strong,
 .detail-item strong {
-  font-weight: 550;
+  font-weight: 500;
 }
 .period-select,
 .filter-select,
@@ -2510,7 +2507,7 @@ button.detail-item:hover > svg {
   border-radius: 19px;
   display: grid;
   place-items: center;
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 650;
   background: var(--muted);
   color: var(--foreground);
@@ -2609,13 +2606,13 @@ button.detail-item:hover > svg {
     padding: 20px 16px 32px;
   }
   .workspace-header h1 {
-    font-size: 21px;
+    font-size: var(--text-title);
   }
   .kpi-card {
     padding: 18px;
   }
   .kpi-card strong {
-    font-size: 25px;
+    font-size: var(--text-figure);
   }
   .panel {
     padding: 20px;
@@ -2653,7 +2650,6 @@ html[data-motion="reduced"] :is(button, a) {
 }
 :is(.app-canvas, .auth-page, [data-slot="dialog-content"])
   :is(h1, h2, h3, p, a, button, span, strong, small, dt, dd, label) {
-  letter-spacing: normal !important;
   font-style: normal !important;
 }
 .loading-skeleton {
@@ -3046,7 +3042,7 @@ html[data-motion="reduced"] :is(button, a) {
   min-width: 0;
 }
 .workspace-header .header-titles h1 {
-  font-size: 22px;
+  font-size: var(--text-title);
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -3055,7 +3051,7 @@ html[data-motion="reduced"] :is(button, a) {
   margin: 0;
   overflow: hidden;
   color: var(--ink-3);
-  font-size: 14px;
+  font-size: var(--text-body);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -3090,8 +3086,8 @@ html[data-motion="reduced"] :is(button, a) {
   padding: 0 18px;
   gap: 8px;
   border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--text-body);
+  font-weight: 650;
   box-shadow: 0 1px 2px rgb(21 30 47 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.14);
   transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -3106,7 +3102,7 @@ html[data-motion="reduced"] :is(button, a) {
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 .secondary-action:hover,
 .icon-action:hover {
@@ -3122,10 +3118,10 @@ html[data-motion="reduced"] :is(button, a) {
     height: 64px;
   }
   .workspace-header .header-titles h1 {
-    font-size: 19px;
+    font-size: var(--text-heading);
   }
   .header-subtitle {
-    font-size: 12px;
+    font-size: var(--text-meta);
   }
   /* On a phone header actions become icon buttons; their names stay for assistive tech. */
   .header-actions :is(.primary-action, .secondary-action) {
@@ -3162,13 +3158,13 @@ html[data-motion="reduced"] :is(button, a) {
   color: var(--tone-ink);
 }
 .kpi-card > strong {
-  font-size: 30px;
+  font-size: var(--text-figure);
   line-height: 1.1;
 }
 .kpi-label {
   margin-top: 8px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 500;
 }
 .kpi-card > small {
@@ -3198,7 +3194,7 @@ html[data-motion="reduced"] :is(button, a) {
   padding: 16px 14px 12px 20px;
 }
 .notif-head h2 {
-  font-size: 18px;
+  font-size: var(--text-heading);
   font-weight: 650;
 }
 .notif-tools,
@@ -3242,8 +3238,8 @@ html[data-motion="reduced"] :is(button, a) {
   border-radius: 9px;
   background: none;
   color: var(--ink-3);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-label);
+  font-weight: 650;
   transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 .segmented button[aria-selected="true"] {
@@ -3256,7 +3252,7 @@ html[data-motion="reduced"] :is(button, a) {
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--surface);
-  font-size: 11px;
+  font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
 }
 .segmented button[aria-selected="true"] .segmented-count {
@@ -3269,7 +3265,7 @@ html[data-motion="reduced"] :is(button, a) {
   border-radius: 10px;
   background: var(--bad-soft);
   color: var(--bad-ink);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .notif-body {
   flex: 1;
@@ -3316,15 +3312,15 @@ html[data-motion="reduced"] :is(button, a) {
   text-align: left;
 }
 .notif-main strong {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--text-body);
+  font-weight: 650;
 }
 .notif-item[data-unread] .notif-main strong {
-  font-weight: 700;
+  font-weight: 650;
 }
 .notif-main > span {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--text-label);
   line-height: 1.45;
 }
 .notif-main time {
@@ -3333,7 +3329,7 @@ html[data-motion="reduced"] :is(button, a) {
   gap: 6px;
   margin-top: 2px;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .unread-dot {
   display: inline-block;
@@ -3399,12 +3395,12 @@ html[data-motion="reduced"] :is(button, a) {
   color: var(--ink-3);
 }
 .notif-empty strong {
-  font-size: 15px;
+  font-size: var(--text-subheading);
 }
 .notif-empty p {
   max-width: 240px;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .notif-empty a {
   color: var(--action-ink);
@@ -3428,7 +3424,7 @@ html[data-motion="reduced"] :is(button, a) {
   border-radius: 8px;
   background: none;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-label);
   font-weight: 500;
 }
 .notif-foot-action:hover:not(:disabled) {
@@ -3447,8 +3443,8 @@ html[data-motion="reduced"] :is(button, a) {
   margin: 0 0 4px;
   padding: 0 14px;
   color: var(--nav-ink-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: 650;
   letter-spacing: 0.07em;
   text-transform: uppercase;
 }
@@ -3479,7 +3475,7 @@ html[data-motion="reduced"] :is(button, a) {
 .avatar-lg {
   background: var(--action);
   color: var(--on-solid);
-  font-weight: 700;
+  font-weight: 650;
 }
 .user-card .profile-chevron {
   flex: none;
@@ -3520,14 +3516,14 @@ html[data-motion="reduced"] :is(button, a) {
   display: block;
 }
 .profile-menu-head strong {
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 650;
 }
 .profile-menu-head small {
   max-width: 180px;
   overflow: hidden;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3538,7 +3534,7 @@ html[data-motion="reduced"] :is(button, a) {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  font-size: 14px;
+  font-size: var(--text-body);
 }
 .role-badge {
   display: inline-block;
@@ -3547,8 +3543,8 @@ html[data-motion="reduced"] :is(button, a) {
   border-radius: 999px;
   background: var(--action-soft);
   color: var(--action-ink);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: 650;
 }
 .menu-item {
   display: flex;
@@ -3558,7 +3554,7 @@ html[data-motion="reduced"] :is(button, a) {
   padding: 8px 10px;
   border-radius: 9px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-body);
   outline: none;
   cursor: pointer;
   user-select: none;
@@ -3592,12 +3588,12 @@ html[data-motion="reduced"] :is(button, a) {
   display: block;
 }
 .action-menu .menu-item strong {
-  font-weight: 600;
+  font-weight: 650;
 }
 .action-menu .menu-item small {
   margin-top: 2px;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 .menu-item-icon {
   display: grid;
@@ -3618,7 +3614,7 @@ html[data-motion="reduced"] :is(button, a) {
   display: none;
   margin: 0 0 12px;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 .stepper-caption strong {
   color: var(--ink);
@@ -3671,8 +3667,8 @@ html[data-motion="reduced"] :is(button, a) {
   border-radius: 50%;
   background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--border);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--text-label);
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   transition: background-color 250ms ease, box-shadow 250ms ease, transform 250ms ease, color 250ms ease;
 }
@@ -3692,7 +3688,7 @@ button.stepper-step:hover .stepper-marker {
 }
 .stepper-title {
   max-width: 18ch;
-  font-size: 13px;
+  font-size: var(--text-label);
   font-weight: 500;
   line-height: 1.3;
 }
@@ -3739,6 +3735,150 @@ html[data-motion="reduced"] .stepper-marker {
 .check-row > span small {
   display: block;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--text-label);
   font-weight: 400;
+}
+
+/* ===== Type roles: one family, three weights, one scale. Sizes come from the --text-* tokens. ===== */
+strong,
+b {
+  font-weight: var(--weight-strong);
+}
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+.workspace-header .header-titles h1 {
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.015em;
+}
+.panel-heading h2,
+.panel > h2,
+.coverage h2 {
+  font-size: var(--text-heading);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.coverage-group-title,
+.panel h3,
+.detail-item strong {
+  font-size: var(--text-subheading);
+  font-weight: var(--weight-strong);
+}
+/* Figures: one hero number per page, then the KPI scale. Digits line up in every figure. */
+.metric-hero .amount,
+.spend-total {
+  font-size: var(--text-figure-xl);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-card > strong,
+.metric-tile strong {
+  font-size: var(--text-figure);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.data-table td,
+.cost-ledger,
+.details-grid dd,
+.review-grid dd,
+.activity-item,
+.coverage-cell small,
+.kpi-card > small,
+.notif-main time,
+.segmented-count,
+.status {
+  font-variant-numeric: tabular-nums;
+}
+.data-table th {
+  font-size: var(--text-meta);
+  font-weight: var(--weight-medium);
+  color: var(--ink-3);
+}
+.data-table td strong,
+.activity-item strong {
+  font-weight: var(--weight-medium);
+}
+.field label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+.nav-group-label,
+.status,
+.meta-tag,
+.role-badge {
+  font-size: var(--text-meta);
+}
+.status {
+  font-weight: var(--weight-strong);
+}
+
+/* The number plate: every registration reads as the object it names. */
+.plate {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-label);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.plate-lg {
+  padding: 3px 10px;
+  border-width: 2px;
+  border-radius: 6px;
+  font-size: var(--text-subheading);
+}
+.attention-plate {
+  display: block;
+  margin: 9px 0 3px;
+}
+/* Sign-in is a persuade surface: its display headings keep their own scale, tightened. */
+.auth-story h1 {
+  letter-spacing: -0.03em;
+}
+.auth-form-wrap h2 {
+  letter-spacing: -0.02em;
+}
+@media (max-width: 760px) {
+  .metric-hero .amount,
+  .spend-total {
+    font-size: 32px;
+  }
+  .kpi-card > strong,
+  .metric-tile strong {
+    font-size: 24px;
+  }
+}
+
+/* Values never break inside themselves: dates, quantities and money stay whole; the table scrolls instead. */
+.data-table td,
+.data-table th {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.data-table td:not(:first-child),
+.plate,
+.status,
+.kpi-card > strong,
+.spend-total,
+.metric-hero .amount {
+  white-space: nowrap;
 }

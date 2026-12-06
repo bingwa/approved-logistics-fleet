@@ -460,7 +460,9 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                 </div>
                 {selected.assignedTruck ? (
                   <>
-                    <h3>{selected.assignedTruck.registration}</h3>
+                    <h3>
+                      <span className="plate">{selected.assignedTruck.registration}</span>
+                    </h3>
                     <p className="muted">
                       {selected.assignedTruck.make}{" "}
                       {selected.assignedTruck.model}
@@ -543,9 +545,11 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                     {d.phone}
                   </p>
                   <footer>
-                    <span>
-                      {d.assignedTruck?.registration || "No vehicle assigned"}
-                    </span>
+                    {d.assignedTruck ? (
+                      <span className="plate">{d.assignedTruck.registration}</span>
+                    ) : (
+                      <span>No vehicle assigned</span>
+                    )}
                     <ArrowUpRight size={16} />
                   </footer>
                 </Link>

@@ -352,7 +352,9 @@ export function Overview() {
                     {data.trucks.slice(0, 5).map((t) => (
                       <tr key={t.id}>
                         <td>
-                          <strong>{t.registration}</strong>
+                          <strong>
+                            <span className="plate">{t.registration}</span>
+                          </strong>
                           <small>
                             {t.make} {t.model}
                           </small>
@@ -452,9 +454,9 @@ export function Overview() {
                             : label(d.state)
                       }
                     />
-                    <strong className="plate" style={{ display: "block", marginTop: 9 }}>
-                      {d.registration}
-                    </strong>
+                    <span className="attention-plate">
+                      <span className="plate">{d.registration}</span>
+                    </span>
                     <small>
                       {DOCUMENT_LABELS[d.documentType]} · {attentionText(d)}
                     </small>

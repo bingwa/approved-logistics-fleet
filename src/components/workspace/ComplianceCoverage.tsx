@@ -134,7 +134,9 @@ export function ComplianceCoverage({
                         className={v.truckId === focusVehicle ? "selected" : ""}
                       >
                         <th scope="row">
-                          <strong className="plate">{v.registration}</strong>
+                          <strong>
+                            <span className="plate">{v.registration}</span>
+                          </strong>
                           <small>{[v.make, v.model].join(" ")}</small>
                         </th>
                         <td data-label="Coverage">

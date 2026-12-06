@@ -222,7 +222,6 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     ? []
     : kind === "vehicles"
       ? [
-          ["Registration", chosen.registration],
           ["Type", chosen.vehicleType === "MATATU" ? "Matatu" : "Truck"],
           ["Make & model", [chosen.make, chosen.model].join(" ")],
           ["Year", chosen.year],
@@ -383,7 +382,16 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           )}
           <section className="panel">
             <div className="panel-heading">
-              <h2>{kind === "compliance" ? "Document history" : c.name}</h2>
+              <h2>
+                {
+                  {
+                    vehicles: "Fleet register",
+                    fuel: "Fill-up history",
+                    maintenance: "Service history",
+                    compliance: "Document history",
+                  }[kind]
+                }
+              </h2>
               <span className="meta-tag">{records.length} on file</span>
             </div>
             <div className="record-filters">
@@ -469,7 +477,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                           <td key={i}>
                             {i === 0 ? (
                               <>
-                                <strong>{v}</strong>
+                                <strong>
+                                  <span className="plate">{String(v ?? "—")}</span>
+                                </strong>
                                 <small>
                                   {kind === "vehicles"
                                     ? [r.make, r.model, r.year].join(" ")
@@ -547,7 +557,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   <Status value={state(chosen)} />
                 </div>
                 <h2 className="detail-title">
-                  {chosen.registration || chosen.truck?.registration}
+                  <span className="plate plate-lg">
+                    {chosen.registration || chosen.truck?.registration}
+                  </span>
                 </h2>
                 <dl className="details-grid">
                   {fields.map(([title, value]) => (
