@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
     const session = await getAppSession()
     if (!session?.user?.id) {
       console.log('🔧 [API] No session found')
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
     console.log('🔧 [API] Session valid for user:', session.user.id)
@@ -269,7 +269,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       {
-        error: 'Failed to generate report. Please try again.',
+        error: 'The report could not be created. Please try again.',
         details: (error instanceof Error ? error.message : 'Unknown error'),
         stack: process.env.NODE_ENV === 'development' ? (error instanceof Error ? error.stack : undefined) : undefined
       },

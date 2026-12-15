@@ -10,7 +10,7 @@ export async function GET() {
 
     const session = await getAppSession()
     if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
     console.log('📊 Fetching trucks from database...')
@@ -45,7 +45,7 @@ export async function GET() {
     console.error('❌ Error in /api/trucks:', error)
     return NextResponse.json(
       {
-        error: 'Failed to fetch trucks'
+        error: 'Vehicles could not be loaded. Please try again.'
       },
       { status: 500 }
     )
@@ -57,15 +57,15 @@ export async function POST(request: NextRequest) {
     const session = await getAppSession()
 
     if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
     if (!['ADMIN', 'MANAGER'].includes(session.user.role)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ error: 'Your account cannot make this change. Ask a fleet manager.' }, { status: 403 })
     }
 
     const parsed = truckCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Invalid vehicle data' }, { status: 400 })
+      return NextResponse.json({ error: 'Some vehicle details are missing or not valid. Check the form and try again.' }, { status: 400 })
     }
 
     const truck = await prisma.truck.create({
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating truck:', error)
     return NextResponse.json(
-      { error: 'Failed to create truck' },
+      { error: 'The vehicle was not saved. Please try again.' },
       { status: 500 }
     )
   }

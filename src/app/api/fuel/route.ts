@@ -9,7 +9,7 @@ class FuelConflict extends Error {}
 
 export async function GET() {
   try {
-    if (!await getAppSession()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!await getAppSession()) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     const fuelRecords = await prisma.fuelRecord.findMany({
       where: { voidedAt: null },
       include: { truck: { select: { registration: true, make: true, model: true } } },
@@ -23,25 +23,25 @@ export async function GET() {
     })) })
   } catch (error) {
     console.error('Failed to fetch fuel records', error)
-    return NextResponse.json({ error: 'Failed to fetch fuel records' }, { status: 500 })
+    return NextResponse.json({ error: 'Fuel records could not be loaded. Please try again.' }, { status: 500 })
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
     const session = await getAppSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account has view-only access' }, { status: 403 })
+    if (!session) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account is view-only. Ask a fleet manager to record this.' }, { status: 403 })
     const parsed = fuelSchema.safeParse(await request.json().catch(() => null))
-    if (!parsed.success) return NextResponse.json({ error: 'Invalid fuel record' }, { status: 400 })
+    if (!parsed.success) return NextResponse.json({ error: 'Some fill-up details are missing or not valid. Check the form and try again.' }, { status: 400 })
     const input = parsed.data
     if (input.date > new Date() || input.odometerReading < input.previousOdometer) {
-      return NextResponse.json({ error: 'Invalid date or odometer sequence' }, { status: 400 })
+      return NextResponse.json({ error: 'The fill-up date cannot be in the future, and the odometer cannot be lower than the last reading for this vehicle.' }, { status: 400 })
     }
     const fuelRecord = await withSerializableRetry(() => prisma.$transaction(async tx => {
       const truck = await tx.truck.findUnique({ where: { id: input.truckId } })
-      if (!truck || truck.status !== 'ACTIVE') throw new FuelConflict('Select an active vehicle')
-      if (input.previousOdometer !== truck.currentMileage) throw new FuelConflict('Mileage changed. Refresh the vehicle and try again.')
+      if (!truck || truck.status !== 'ACTIVE') throw new FuelConflict('Choose a vehicle that is on the road. This one is in maintenance or retired.')
+      if (input.previousOdometer !== truck.currentMileage) throw new FuelConflict('The odometer for this vehicle changed while you were entering this fill-up. Refresh and try again.')
       const latest = await tx.fuelRecord.findFirst({ where: { truckId: truck.id, voidedAt: null }, orderBy: { date: 'desc' } })
       if (latest && input.date <= latest.date) throw new FuelConflict('Fuel entries must follow the latest recorded date')
       let efficiencyDistance: number | null = null
@@ -81,9 +81,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof FuelConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
-      return NextResponse.json({ error: 'Another entry changed this vehicle. Refresh and retry.' }, { status: 409 })
+      return NextResponse.json({ error: 'Someone else just recorded an entry for this vehicle. Refresh and try again.' }, { status: 409 })
     }
     console.error('Failed to create fuel record', error)
-    return NextResponse.json({ error: 'Failed to create fuel record' }, { status: 500 })
+    return NextResponse.json({ error: 'The fill-up was not saved. Please try again.' }, { status: 500 })
   }
 }

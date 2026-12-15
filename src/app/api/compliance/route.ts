@@ -30,7 +30,7 @@ const include = {
 
 export async function GET(request: NextRequest) {
   try {
-    if (!await getAppSession()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!await getAppSession()) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     const truckId = request.nextUrl.searchParams.get('truckId')
     const documents = await prisma.complianceDocument.findMany({
       where: { voidedAt: null, ...(truckId && truckId !== 'all' ? { truckId } : {}) },
@@ -43,19 +43,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, data, pagination: { total: data.length, page: 1, limit: data.length, pages: 1 } })
   } catch (error) {
     console.error('Failed to fetch compliance documents', error)
-    return NextResponse.json({ error: 'Failed to fetch compliance documents' }, { status: 500 })
+    return NextResponse.json({ error: 'Compliance documents could not be loaded. Please try again.' }, { status: 500 })
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
     const session = await getAppSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account has view-only access' }, { status: 403 })
+    if (!session) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account is view-only. Ask a fleet manager to record this.' }, { status: 403 })
     const parsed = inputSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     const truck = await prisma.truck.findUnique({ where: { id: parsed.data.truckId }, select: { id: true } })
-    if (!truck) return NextResponse.json({ error: 'Truck not found' }, { status: 404 })
+    if (!truck) return NextResponse.json({ error: 'This vehicle no longer exists. Refresh the list.' }, { status: 404 })
     const data = await prisma.complianceDocument.create({
       data: { ...parsed.data, userId: session.user.id, ...complianceState(parsed.data.expiryDate) },
       include,
@@ -63,9 +63,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, data }, { status: 201 })
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      return NextResponse.json({ error: 'Certificate number already exists' }, { status: 409 })
+      return NextResponse.json({ error: 'A document with this certificate number is already on file.' }, { status: 409 })
     }
     console.error('Failed to create compliance document', error)
-    return NextResponse.json({ error: 'Failed to create compliance document' }, { status: 500 })
+    return NextResponse.json({ error: 'The document was not saved. Please try again.' }, { status: 500 })
   }
 }

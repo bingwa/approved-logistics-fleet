@@ -10,13 +10,13 @@ export async function POST(request: NextRequest) {
     const session = await getAppSession()
 
     if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
     const { report, selectedColumns } = await request.json()
 
     if (!report) {
-      return NextResponse.json({ error: 'No report data provided' }, { status: 400 })
+      return NextResponse.json({ error: 'There is nothing to export for this period.' }, { status: 400 })
     }
 
     // Generate CSV with selected columns only
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     console.error('CSV generation error:', error)
     return NextResponse.json({
       success: false,
-      error: 'Failed to generate CSV file',
+      error: 'The spreadsheet could not be created. Please try again.',
       message: (error instanceof Error ? error.message : 'Unknown error')
     }, { status: 500 })
   }

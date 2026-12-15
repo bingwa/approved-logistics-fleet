@@ -8,7 +8,7 @@ export async function POST(request:NextRequest){
  try{
  const session=await getAppSession()
  if(!session)return NextResponse.json({error:'Please sign in again'},{status:401})
- if(session.user.role==='VIEWER')return NextResponse.json({error:'Your account has view-only access'},{status:403})
+ if(session.user.role==='VIEWER')return NextResponse.json({error:'Your account is view-only. Ask a fleet manager to record this.'},{status:403})
  const data=await request.formData(),file=data.get('file')
  if(!(file instanceof File)||!extensions[file.type])return NextResponse.json({error:'Choose a PDF, JPG, PNG or Word document.'},{status:400})
  if(!file.size||file.size>10*1024*1024)return NextResponse.json({error:'Choose a non-empty file smaller than 10 MB.'},{status:400})

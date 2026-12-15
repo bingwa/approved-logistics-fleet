@@ -6,7 +6,7 @@ export async function POST(request: NextRequest) {
   try {
     const secret = process.env.CRON_SECRET
     if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
     // This endpoint can be called by a cron job or scheduler
     await NotificationService.runAutomatedChecks()
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error running automated checks:', error)
     return NextResponse.json(
-      { error: 'Failed to run automated checks' },
+      { error: 'Alerts could not be refreshed. Please try again.' },
       { status: 500 }
     )
   }

@@ -9,7 +9,7 @@ export async function PUT(
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     if (!["ADMIN", "MANAGER"].includes(session.user.role))
       return NextResponse.json(
         { error: "Only fleet managers can edit driver profiles" },

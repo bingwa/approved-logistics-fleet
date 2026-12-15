@@ -17,7 +17,7 @@ class VoidConflict extends Error {}
 export async function voidRecord(request: NextRequest, kind: VoidKind, id: string) {
   try {
     const session = await getAppSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!session) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     if (!['ADMIN', 'MANAGER'].includes(session.user.role))
       return NextResponse.json({ error: 'Only fleet managers can void records' }, { status: 403 })
     const parsed = reasonSchema.safeParse(await request.json().catch(() => null))

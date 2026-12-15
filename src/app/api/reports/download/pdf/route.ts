@@ -6,13 +6,13 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getAppSession()
     if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
     const { report, selectedColumns } = await request.json()
 
     if (!report) {
-      return NextResponse.json({ error: 'No report data provided' }, { status: 400 })
+      return NextResponse.json({ error: 'There is nothing to export for this period.' }, { status: 400 })
     }
 
     // MINIMAL, CLEAN REPORT DESIGN - No excessive graphics
@@ -414,6 +414,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('PDF generation error:', error)
-    return NextResponse.json({ error: 'Failed to generate PDF' }, { status: 500 })
+    return NextResponse.json({ error: 'The PDF could not be created. Please try again.' }, { status: 500 })
   }
 }

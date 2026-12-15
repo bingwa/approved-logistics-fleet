@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
 
     if (!session?.user?.id) {
       return NextResponse.json({
-        error: 'Unauthorized',
+        error: 'Your session has ended. Sign in again to continue.',
         message: 'Please sign in to view your profile'
       }, { status: 401 })
     }
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
       }
     })
 
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
 
     // Get additional stats (optional)
     const stats = {
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Profile API error:', error)
     return NextResponse.json({
-      error: 'Internal server error',
+      error: 'Your profile was not saved. Please try again.',
       message: 'Failed to load profile data'
     }, { status: 500 })
   }
@@ -64,7 +64,7 @@ export async function PUT(request: NextRequest) {
 
     if (!session?.user?.id) {
       return NextResponse.json({
-        error: 'Unauthorized'
+        error: 'Your session has ended. Sign in again to continue.'
       }, { status: 401 })
     }
 
@@ -86,7 +86,7 @@ export async function PUT(request: NextRequest) {
   } catch (error) {
     console.error('Profile update error:', error)
     return NextResponse.json({
-      error: 'Failed to update profile'
+      error: 'Your profile was not saved. Please try again.'
     }, { status: 500 })
   }
 }

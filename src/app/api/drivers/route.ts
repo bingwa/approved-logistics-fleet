@@ -7,7 +7,7 @@ export async function GET() {
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     const manage = ["ADMIN", "MANAGER"].includes(session.user.role);
     const drivers = await prisma.driverProfile.findMany({
       where: manage ? {} : { userId: session.user.id },
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     if (!["ADMIN", "MANAGER"].includes(session.user.role))
       return NextResponse.json(
         { error: "Only fleet managers can create driver profiles" },

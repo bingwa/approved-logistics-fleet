@@ -26,7 +26,7 @@ export async function GET() {
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: { notificationPreferences: true, uiPreferences: true },
@@ -63,7 +63,7 @@ export async function PUT(request: NextRequest) {
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success)
       return NextResponse.json(

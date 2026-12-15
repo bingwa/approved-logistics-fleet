@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   try {
     const session = await getAppSession()
     if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
     // Parse query parameters
@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
     // Handle specific errors
     if (error?.message?.includes('timeout')) {
       return NextResponse.json({
-        error: 'Database query timeout - please try again',
+        error: 'The server took too long to respond. Your record was not saved. Please try again.',
         success: false,
         code: 'TIMEOUT'
       }, { status: 504 })
@@ -125,14 +125,14 @@ export async function GET(request: NextRequest) {
 
     if (error?.message?.includes('connection')) {
       return NextResponse.json({
-        error: 'Database connection error',
+        error: 'The server could not reach the database. Your record was not saved. Please try again shortly.',
         success: false,
         code: 'CONNECTION_ERROR'
       }, { status: 503 })
     }
 
     return NextResponse.json({
-      error: 'Internal server error - check logs for details',
+      error: 'The service record was not saved. Please try again.',
       success: false,
       code: 'INTERNAL_ERROR',
       debug: process.env.NODE_ENV === 'development' ? {
@@ -152,10 +152,10 @@ export async function POST(request: NextRequest) {
     const session = await getAppSession()
     if (!session?.user?.id) {
       console.log('❌ No session found')
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
-    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account has view-only access' }, { status: 403 })
+    if (session.user.role === 'VIEWER') return NextResponse.json({ error: 'Your account is view-only. Ask a fleet manager to record this.' }, { status: 403 })
 
     // Parse request body
     const parsed = maintenanceInput.safeParse(await request.json().catch(() => null))
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
     // Validate required fields
     if (!truckId || !serviceDate || !serviceType) {
       return NextResponse.json({
-        error: 'Missing required fields: truckId, serviceDate, serviceType',
+        error: 'Choose a vehicle, a service date and a service type.',
         success: false
       }, { status: 400 })
     }
@@ -248,20 +248,20 @@ export async function POST(request: NextRequest) {
     // Handle Prisma specific errors
     if (error?.code === 'P2002') {
       return NextResponse.json({
-        error: 'Duplicate record error',
+        error: 'This service record has already been saved. Refresh the list to see it.',
         success: false
       }, { status: 409 })
     }
 
     if (error?.code === 'P2003') {
       return NextResponse.json({
-        error: 'Invalid truck ID - truck not found',
+        error: 'This vehicle no longer exists. Choose another vehicle.',
         success: false
       }, { status: 400 })
     }
 
     return NextResponse.json({
-      error: 'Failed to create maintenance record',
+      error: 'The service record was not saved. Please try again.',
       success: false,
       debug: process.env.NODE_ENV === 'development' ? {
         message: error?.message,

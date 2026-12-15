@@ -38,6 +38,29 @@ type Field = {
   max?: number | string;
   step?: number;
 };
+// The review step reads like the record will: dates in words, figures grouped, money in KSh.
+const reviewValue = (f: Field, value: string) => {
+  if (f.type === "date")
+    return new Date(value + "T00:00:00+03:00").toLocaleDateString("en-KE", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Africa/Nairobi",
+    });
+  if (f.type === "datetime-local")
+    return new Date(value).toLocaleString("en-KE", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  if (f.type === "number")
+    return f.title.includes("KSh")
+      ? money(Number(value))
+      : Number(value).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+  return value;
+};
 const nowLocal = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
     .toISOString()
@@ -335,7 +358,7 @@ export function ActivityForm({
       if (kind === "fuel" && f.name === "odometer" && n < Number(selected?.currentMileage || 0))
         return at(
           f.name,
-          `Odometer must be at least ${Number(selected?.currentMileage || 0).toLocaleString("en-KE")} km, the last reading.`,
+          `Enter at least ${Number(selected?.currentMileage || 0).toLocaleString("en-KE")} km. That is the last recorded reading for this vehicle.`,
         );
       if (f.step === 1 && !Number.isInteger(n)) return at(f.name, f.title + " must be a whole number.");
       if (n < Number(f.min ?? 0))
@@ -698,7 +721,7 @@ export function ActivityForm({
                         ? selected?.registration
                         : f.options
                           ? f.options.find(([v]) => v === values[f.name])?.[1]
-                          : values[f.name]}
+                          : reviewValue(f, values[f.name])}
                     </dd>
                   </div>
                 ))}

@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     // Only admins can create users
     if (!session || session.user?.role !== 'ADMIN') {
       return NextResponse.json(
-        { error: 'Unauthorized' },
+        { error: 'Your session has ended. Sign in again to continue.' },
         { status: 401 }
       )
     }
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
 
     if (existingUser) {
       return NextResponse.json(
-        { error: 'User already exists' },
+        { error: 'An account with this email address already exists.' },
         { status: 400 }
       )
     }
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error creating user:', error)
     return NextResponse.json(
-      { error: 'Failed to create user' },
+      { error: 'The account was not created. Please try again.' },
       { status: 500 }
     )
   }

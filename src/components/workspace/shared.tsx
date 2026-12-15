@@ -48,6 +48,24 @@ export async function read<T>(url: string): Promise<T> {
   return body;
 }
 // Pass null to skip the request (e.g. data a page only needs for some kinds).
+// The same verb opens a form everywhere: the page button, the New record menu and the dialog title.
+export const addLabel = (kind: string) =>
+  ({
+    vehicles: "Add vehicle",
+    fuel: "Record fill-up",
+    maintenance: "Log service",
+    compliance: "Add document",
+  })[kind] || "Add record";
+
+// One confirmation per kind of record, so the toast names what was actually saved.
+export const savedMessage = (kind: string) =>
+  ({
+    vehicles: "Vehicle added",
+    fuel: "Fill-up saved",
+    maintenance: "Service record saved",
+    compliance: "Document saved. Coverage is updated.",
+  })[kind] || "Saved";
+
 export function useData<T>(url: string | null) {
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState(""),

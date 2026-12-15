@@ -24,7 +24,7 @@ import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
 import { ActivityForm } from "./ActivityForm";
 import { FormDialog } from "./FormDialog";
 import type { Coverage } from "./ComplianceCoverage";
-import { Empty, Failure, Loading, Status, date, label, money, number, rate, useData, type RecordRow } from "./shared";
+import { Empty, Failure, Loading, Status, date, label, money, number, rate, savedMessage, addLabel, useData, type RecordRow } from "./shared";
 import { toast } from "sonner";
 
 type Part = { totalPrice?: number };
@@ -136,10 +136,10 @@ export function VehicleProfile({ id }: { id: string }) {
   const crew = (drivers.data?.drivers || []).filter((d) => d.assignedTruckId === v.id);
   const mine = economy.vehicles[0];
   function saved() {
+    if (form) toast.success(savedMessage(form.kind));
     setForm(null);
     truck.reload();
     coverage.reload();
-    toast.success("Record saved");
   }
   return (
     <>
@@ -196,7 +196,7 @@ export function VehicleProfile({ id }: { id: string }) {
           {coverage.loading ? (
             <Loading />
           ) : !cover ? (
-            <Empty title="Coverage unavailable" text="Compliance coverage could not be calculated for this vehicle." />
+            <Empty title="Coverage unavailable" text="Compliance coverage could not be loaded for this vehicle. Refresh the page to try again." />
           ) : (
             <ul className="profile-list">
               {cover.cells.map((c) => (
@@ -232,7 +232,7 @@ export function VehicleProfile({ id }: { id: string }) {
             </span>
           </div>
           {!v.fuelRecords.length ? (
-            <Empty title="No fill-ups yet" text="Record a full-tank fill twice to measure this vehicle's economy." />
+            <Empty title="No fill-ups yet" text="Fuel economy is measured between two full-tank fill-ups. Record one to start." />
           ) : (
             <ul className="profile-list">
               {v.fuelRecords.map((f) => (
@@ -316,13 +316,11 @@ export function VehicleProfile({ id }: { id: string }) {
         description={<>For {v.registration}. Capture the details once.</>}
         title={
           <>
-              {form?.kind === "fuel"
-                ? "Record a fill-up"
-                : form?.kind === "maintenance"
-                  ? "Log a service"
-                  : form?.type
+              {form?.kind !== "compliance"
+                ? addLabel(form?.kind || "")
+                : form?.type
                     ? "Record " + (DOCUMENT_LABELS[form.type as keyof typeof DOCUMENT_LABELS] || "document")
-                    : "Add a document"}
+                    : addLabel("compliance")}
           </>
         }
       >

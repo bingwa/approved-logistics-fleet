@@ -57,7 +57,7 @@ export function VehicleForm({
       <div className="inline-notice">
         {editing
           ? "The odometer moves with each fill-up, so it is not edited here."
-          : "The starting odometer anchors future fuel records. Check it before saving."}
+          : "The starting odometer anchors future fill-ups. Check it before saving."}
       </div>
       <div className="form-section">
         <div className="details-grid">

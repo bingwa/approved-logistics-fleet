@@ -23,6 +23,8 @@ import {
   number,
   date,
   label,
+  savedMessage,
+  addLabel,
   type RecordRow,
 } from "./shared";
 import { ActivityForm } from "./ActivityForm";
@@ -428,7 +430,7 @@ export function Overview() {
             ) : (
               <Empty
                 title="Add your first vehicle"
-                text="Your fleet directory will appear here."
+                text="Each vehicle appears here with its odometer, operating status and compliance."
               />
             )}
           </section>
@@ -481,7 +483,7 @@ export function Overview() {
         busy={busy}
         noun={kind === "fuel" ? "fill-up" : kind === "maintenance" ? "service record" : "document"}
         title={
-          kind === "fuel" ? "Record a fill-up" : kind === "maintenance" ? "Log a service" : "Add a compliance document"
+          kind ? addLabel(kind) : ""
         }
         description="Enter the details, review and save to your fleet history."
       >
@@ -492,9 +494,9 @@ export function Overview() {
               onBusyChange={setBusy}
               onDirtyChange={markDirty}
               onSuccess={() => {
+                toast.success(savedMessage(kind));
                 setKind(null);
                 setVersion((v) => v + 1);
-                toast.success("Record saved");
               }}
             />
           )

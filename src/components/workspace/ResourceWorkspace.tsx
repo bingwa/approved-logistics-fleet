@@ -41,9 +41,16 @@ import {
   date,
   label,
   exportCsv,
-  type RecordRow, toneOf } from "./shared";
+  type RecordRow, toneOf, savedMessage, addLabel } from "./shared";
 import { toast } from "sonner";
 export type Kind = "vehicles" | "fuel" | "maintenance" | "compliance";
+// What an empty module is for, and the first thing to do in it.
+const firstUse: Record<string, [string, string]> = {
+  vehicles: ["No vehicles yet", "Add a vehicle with its current odometer reading to start recording fuel, services and documents."],
+  fuel: ["No fill-ups recorded yet", "Record each fill-up with its odometer reading. Fuel economy appears after two full-tank fill-ups."],
+  maintenance: ["No services logged yet", "Log each service with its labour and parts to see what every vehicle costs to keep on the road."],
+  compliance: ["No documents on file yet", "Add each vehicle's documents with their expiry dates so m-fleet can warn you before they lapse."],
+};
 const config = {
   vehicles: {
     endpoint: "trucks",
@@ -57,7 +64,7 @@ const config = {
     endpoint: "fuel",
     key: "fuelRecords",
     name: "Fuel records",
-    singular: "fuel record",
+    singular: "fill-up",
     desc: "Fill-ups, fuel economy and cost per vehicle",
     icon: Fuel,
   },
@@ -244,7 +251,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     closeForm();
     reload();
     coverage.reload();
-    toast.success(kind === "vehicles" ? "Vehicle added" : "Record saved");
+    toast.success(savedMessage(kind));
   }
   const fields: [string, unknown][] = !chosen
     ? []
@@ -466,7 +473,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             disabled={loading || !filtered.length || !!error}
             onClick={() => {
               exportCsv(kind, titles, filtered.map(row));
-              toast.success("Export downloaded");
+              toast.success(c.name + " downloaded as a CSV file");
             }}
           >
             <Download size={15} />
@@ -476,10 +483,10 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             <button
               className="primary-action"
               onClick={() => setOpen(true)}
-              aria-label={"Add " + c.singular}
+              aria-label={addLabel(kind)}
             >
               <Plus size={16} />
-              <span className="action-label">Add {c.singular}</span>
+              <span className="action-label">{addLabel(kind)}</span>
             </button>
           )}
           </>
@@ -618,17 +625,11 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               <Failure error={error} retry={reload} />
             ) : !filtered.length ? (
               <Empty
-                title={
-                  records.length
-                    ? "No matching records"
-                    : "Your first " + c.singular + " starts here"
-                }
+                title={records.length ? "No matching records" : firstUse[kind][0]}
                 text={
                   records.length
-                    ? "Try another search or clear your filters."
-                    : "Add a " +
-                      c.singular +
-                      " to build a reliable history for your fleet."
+                    ? "Nothing matches this search and filter. Change them or clear both."
+                    : firstUse[kind][1]
                 }
               >
                 {records.length > 0 && (
@@ -806,7 +807,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         title={
           prefill.type && kind === "compliance"
             ? "Record " + (DOCUMENT_LABELS[prefill.type as RequiredDocument] || "document")
-            : "Add " + c.singular
+            : addLabel(kind)
         }
         description={
           kind === "vehicles"

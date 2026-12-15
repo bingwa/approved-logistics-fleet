@@ -98,7 +98,7 @@ export function ComplianceCoverage({
       ) : !vehicles.length ? (
         <Empty
           title="No vehicles in this view"
-          text="Every vehicle is in another coverage state."
+          text="No vehicle has this coverage status. Choose another status to see the rest of the fleet."
         >
           <button className="secondary-action" onClick={() => setShow("all")}>
             Show all vehicles
