@@ -5,7 +5,7 @@ import { FormDialog } from "./FormDialog";
 import { complianceState } from "@/lib/compliance";
 import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   Plus,
   Search,
@@ -414,10 +414,14 @@ function DriverEditor({
 }
 export function Drivers({ detail = false }: { detail?: boolean }) {
   const params = useParams<{ id: string }>(),
+    search = useSearchParams(),
     { data, error, loading, reload } = useData<Directory>("/api/drivers");
   const [query, setQuery] = useState(""),
     [status, setStatus] = useState("all"),
-    [editing, setEditing] = useState<Driver | true | null>(null),
+    // ?new=1 (from the setup guide) opens the add form straight away.
+    [editing, setEditing] = useState<Driver | true | null>(
+      search.get("new") === "1" ? true : null,
+    ),
     [busy, setBusy] = useState(false);
   if (loading) return <Loading />;
   if (error || !data)

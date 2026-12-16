@@ -39,6 +39,7 @@ import {
 import type { Coverage } from "./ComplianceCoverage";
 import { DOCUMENT_LABELS } from "@/lib/compliance";
 import { toast } from "sonner";
+import { SetupGuide } from "./SetupGuide";
 export function Overview() {
   const { data: session } = useSession();
   const [data, setData] = useState<{
@@ -216,6 +217,15 @@ export function Overview() {
   return (
     <>
       {header}
+      {session && ["ADMIN", "MANAGER"].includes(session.user.role || "") && (
+        <SetupGuide
+          userId={session.user.id}
+          vehicles={data.trucks.length}
+          fills={data.fuel.length}
+          coverage={data.coverage}
+          onRecordFill={() => setKind("fuel")}
+        />
+      )}
       <div className="kpi-grid">
         {[
           {

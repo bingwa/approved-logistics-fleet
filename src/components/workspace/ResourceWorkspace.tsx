@@ -251,7 +251,14 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     closeForm();
     reload();
     coverage.reload();
-    toast.success(savedMessage(kind));
+    if (kind === "vehicles")
+      // A vehicle is only useful once its documents are on file: point straight at that.
+      toast.success("Vehicle added", {
+        description: "Next, put its documents on file to see whether it can legally work.",
+        action: { label: "Add documents", onClick: () => router.push("/compliance") },
+        duration: 10000,
+      });
+    else toast.success(savedMessage(kind));
   }
   const fields: [string, unknown][] = !chosen
     ? []
@@ -643,6 +650,15 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                     Clear filters
                   </button>
                 )}
+                {!records.length &&
+                  (canAdd ? (
+                    <button className="primary-action" onClick={() => setOpen(true)}>
+                      <Plus size={16} aria-hidden="true" />
+                      {addLabel(kind)}
+                    </button>
+                  ) : (
+                    <p className="muted small">Your account is view-only. A fleet manager adds these records.</p>
+                  ))}
               </Empty>
             ) : (
               <div className="data-table-wrap">
