@@ -24,12 +24,14 @@ import { VehiclePicture } from "./VehiclePicture";
 import { VehicleForm } from "./VehicleForm";
 import { DriverAvatar } from "./DriverPhoto";
 import { DOCUMENT_LABELS, type CoverageCell } from "@/lib/compliance";
-import { serviceDue, type VehicleEconomy, type VehicleService } from "@/lib/fleet-metrics";
+import type { VehicleService } from "@/lib/fleet-metrics";
+import type { VehicleHealth as Health } from "@/lib/vehicle-health";
+import { VehicleHealth } from "./VehicleHealth";
 import { workAreaNames } from "@/lib/work-areas";
 import { ActivityForm } from "./ActivityForm";
 import { FormDialog } from "./FormDialog";
 import type { Coverage } from "./ComplianceCoverage";
-import { Empty, Failure, Loading, Status, date, label, money, number, rate, savedMessage, addLabel, useData, type RecordRow } from "./shared";
+import { Empty, Failure, Loading, Status, date, label, money, number, savedMessage, addLabel, useData, type RecordRow } from "./shared";
 import { toast } from "sonner";
 
 type Part = { totalPrice?: number };
@@ -64,7 +66,7 @@ const cellDetail = (c: CoverageCell) =>
 export function VehicleProfile({ id }: { id: string }) {
   const { data: session } = useSession();
   const canAdd = !!session && session.user.role !== "VIEWER";
-  const truck = useData<{ truck: Detail; economy: VehicleEconomy; service: VehicleService }>("/api/trucks/" + encodeURIComponent(id));
+  const truck = useData<{ truck: Detail; service: VehicleService; health: Health }>("/api/trucks/" + encodeURIComponent(id));
   const coverage = useData<Coverage>("/api/compliance/coverage");
   const drivers = useData<{ drivers: DriverRow[] }>("/api/drivers");
   const [form, setForm] = useState<{ kind: Kind; type?: string } | null>(null);
@@ -134,7 +136,7 @@ export function VehicleProfile({ id }: { id: string }) {
         <Failure error={truck.error || "This vehicle could not be found."} retry={truck.reload} />
       </>
     );
-  const { economy: mine, service: schedule } = truck.data!;
+  const { service: schedule, health } = truck.data!;
   const cover = coverage.data?.vehicles.find((c) => c.truckId === v.id);
   const services = v.maintenanceRecords.map((s) => ({
     ...s,
@@ -192,18 +194,9 @@ export function VehicleProfile({ id }: { id: string }) {
             <dt>Service every</dt>
             <dd>{v.serviceIntervalKm ? number(v.serviceIntervalKm) + " km" : "Not set"}</dd>
           </div>
-          <div>
-            <dt>Fuel economy</dt>
-            <dd>{mine.kmpl !== null ? number(mine.kmpl) + " km/L" : "Not measured yet"}</dd>
-          </div>
-          <div>
-            <dt>Next service</dt>
-            <dd>
-              {serviceDue(schedule).replace(/^./, (c) => c.toUpperCase())}
-            </dd>
-          </div>
         </dl>
       </section>
+      <VehicleHealth health={health} canAdd={canAdd} onRecord={setForm} />
       <div className="profile-grid">
         <section className="panel" aria-labelledby="profile-compliance">
           <div className="panel-heading">
@@ -246,9 +239,9 @@ export function VehicleProfile({ id }: { id: string }) {
         <section className="panel" aria-labelledby="profile-fuel">
           <div className="panel-heading">
             <h2 id="profile-fuel">Fuel</h2>
-            <span className="meta-tag">
-              {mine.kshPerKm !== null ? rate(mine.kshPerKm) + " fuel per km" : "Fuel per km not measured"}
-            </span>
+            <Link className="text-action" href="/fuel">
+              All fill-ups <ArrowUpRight size={14} />
+            </Link>
           </div>
           {!v.fuelRecords.length ? (
             <Empty title="No fill-ups yet" text="Fuel economy is measured between two full-tank fill-ups. Record one to start." />

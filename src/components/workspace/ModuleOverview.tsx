@@ -34,7 +34,7 @@ export function FuelOverview({ vehicles, fills }: { vehicles: RecordRow[]; fills
         <div className="metric-row">
           {(
             [
-              ["Cost per km", fleet.kshPerKm !== null ? rate(fleet.kshPerKm) : "—"],
+              ["Fuel cost per km", fleet.kshPerKm !== null ? rate(fleet.kshPerKm) : "—"],
               ["Spend · last 30 days", money(fleet.recentSpend)],
               ["Litres · last 30 days", number(fleet.recentLitres) + " L"],
             ] as const
@@ -73,7 +73,7 @@ export function FuelOverview({ vehicles, fills }: { vehicles: RecordRow[]; fills
                   {r.kmpl !== null ? number(r.kmpl) + " km/L" : "Not measured"}
                 </strong>
                 <small className="economy-meta">
-                  {r.kshPerKm !== null ? rate(r.kshPerKm) + "/km · " : ""}
+                  {r.kshPerKm !== null ? rate(r.kshPerKm) + " fuel per km · " : ""}
                   {r.fills
                     ? `${r.fills} ${r.fills === 1 ? "fill" : "fills"} · last ${date(r.lastFill)}`
                     : "No fill-ups yet"}
@@ -216,9 +216,12 @@ export function ServiceOverview({
 export function FleetOverview({
   vehicles,
   coverage,
+  toAct,
 }: {
   vehicles: RecordRow[];
   coverage: Coverage | null;
+  // Vehicles whose verdict is Act; not known while loading.
+  toAct?: number;
 }) {
   const active = vehicles.filter((v) => !v.status || v.status === "ACTIVE").length;
   const inMaintenance = vehicles.filter((v) => v.status === "MAINTENANCE").length;
@@ -243,9 +246,9 @@ export function FleetOverview({
         </div>
       </div>
       <div className="metric-row">
-        <div className="metric-tile" data-tone={active ? "ok" : "neutral"}>
-          <strong>{active}</strong>
-          <small>Active</small>
+        <div className="metric-tile" data-tone={toAct ? "bad" : "neutral"}>
+          <strong>{toAct ?? "—"}</strong>
+          <small>To act on now</small>
         </div>
         <div className="metric-tile" data-tone={inMaintenance ? "warn" : "neutral"}>
           <strong>{inMaintenance}</strong>

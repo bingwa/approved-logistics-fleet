@@ -3215,6 +3215,81 @@ button.stepper-step:hover .stepper-marker {
   font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
+/* How the vehicle is doing: its figures, then each finding with what to do about it. */
+.health {
+  margin-bottom: 24px;
+}
+.health-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0 0 8px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.health-figures dt {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+.health-figures dd {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: var(--weight-figure);
+  font-variant-numeric: tabular-nums;
+}
+.health-figures .health-note {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: inherit;
+}
+.data-table .health-cell small {
+  white-space: normal;
+}
+.health-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.health-list li {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.health-list li:first-child {
+  border-top: 0;
+}
+.health-list li:last-child {
+  padding-bottom: 0;
+}
+.health-tag {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.health-tag small {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+.health-copy {
+  max-width: 68ch;
+}
+.health-copy strong {
+  font-weight: var(--weight-strong);
+}
+.health-copy p {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+.health-copy .health-step {
+  color: var(--ink);
+}
 .profile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4119,6 +4194,24 @@ html[data-motion="reduced"] *::after {
   }
   .identity-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .health-figures {
+    grid-template-columns: 1fr;
+  }
+  .health-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .health-tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .health-list .secondary-action {
+    justify-self: start;
+  }
+  .data-table .health-cell {
+    min-width: 0;
+    text-align: right;
   }
   .plate-xl {
     font-size: var(--text-title);

@@ -10,6 +10,7 @@ import { GET as options } from '@/app/api/fuel/options/route'
 import { POST as addDriver } from '@/app/api/drivers/route'
 import { PUT as editDriver } from '@/app/api/drivers/[id]/route'
 import { GET as detail, PUT as editTruck } from '@/app/api/trucks/[id]/route'
+import { GET as fleetHealth } from '@/app/api/trucks/health/route'
 import { GET as listServices, POST as addService } from '@/app/api/maintenance/route'
 import { voidRecord } from '@/lib/void-record'
 import { syncNotifications } from '@/lib/notifications'
@@ -167,5 +168,9 @@ describe.skipIf(!enabled)('fuel transaction against PostgreSQL', () => {
     const listed = (await (await listServices(new NextRequest('http://localhost/api/maintenance?truckId=' + truckId))).json()).maintenanceRecords
     expect(serviceSchedule([page.truck], listed).vehicles[0]).toMatchObject({ state: 'SCHEDULED', kmToDue: 10000 })
     expect(page.economy.fills).toBe((await live()).length)
+    // The fleet list and the vehicle page give the same verdict. No documents are on file, so: act.
+    const row = (await (await fleetHealth()).json()).vehicles.find((v: { truckId: string }) => v.truckId === truckId)
+    expect(row).toEqual({ truckId, verdict: page.health.verdict, reason: page.health.findings[0].title })
+    expect(row).toMatchObject({ verdict: 'ACT', reason: '4 documents missing or expired' })
   })
 })

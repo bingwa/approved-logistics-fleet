@@ -24,6 +24,7 @@ import { VehicleForm } from "./VehicleForm";
 import { vehicleKindName } from "./VehicleArt";
 import { VehiclePicture } from "./VehiclePicture";
 import { workAreaNames } from "@/lib/work-areas";
+import { verdictNames, type Verdict } from "@/lib/vehicle-health";
 import { FormDialog } from "./FormDialog";
 import { VoidRecord } from "./VoidRecord";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -122,6 +123,12 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const coverageOf = new Map(
     (coverage.data?.vehicles || []).map((v) => [v.truckId, v]),
   );
+  const health = useData<{ vehicles: { truckId: string; verdict: Verdict; reason: string }[] }>(
+    kind === "vehicles" ? "/api/trucks/health" : null,
+  );
+  const healthOf = new Map((health.data?.vehicles || []).map((v) => [v.truckId, v]));
+  const verdictOf = (r: RecordRow) => healthOf.get(r.id)?.verdict;
+  const verdicts = (Object.keys(verdictNames) as Verdict[]).filter((v) => health.data?.vehicles.some((h) => h.verdict === v));
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [prefill, setPrefill] = useState<{ vehicle?: string; type?: string }>(
     {},
@@ -169,7 +176,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const options = [...new Set(records.map(state))];
   const filtered = records.filter(
     (r) =>
-      (filter === "all" || state(r) === filter) &&
+      (filter === "all" || (filter in verdictNames ? verdictOf(r) === filter : state(r) === filter)) &&
       [
         r.registration,
         r.truck?.registration,
@@ -199,7 +206,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   );
   const titles =
     kind === "vehicles"
-      ? ["Vehicle", "Type", "Odometer", "Status", "Compliance"]
+      ? ["Vehicle", "How it is doing", "Status", "Compliance"]
       : kind === "fuel"
         ? ["Vehicle / station", "Date", "Volume", "Total"]
         : kind === "maintenance"
@@ -209,8 +216,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     return kind === "vehicles"
       ? [
           r.registration,
-          vehicleKindName(r.vehicleType),
-          number(r.currentMileage) + " km",
+          verdictOf(r) ? verdictNames[verdictOf(r)!] : health.loading ? "Checking…" : "Not known",
           label(r.status),
           label(coverageOf.get(r.id)?.status || "Not recorded"),
         ]
@@ -249,6 +255,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     closeForm();
     reload();
     coverage.reload();
+    health.reload();
     if (kind === "vehicles")
       // A vehicle is only useful once its documents are on file: point straight at that.
       toast.success("Vehicle added", {
@@ -489,7 +496,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             aria-label={"Export " + c.name.toLowerCase()}
             disabled={loading || !filtered.length || !!error}
             onClick={() => {
-              exportCsv(kind, titles, filtered.map(row));
+              if (kind === "vehicles")
+                exportCsv(kind, [...titles, "Main reason", "Type", "Odometer · km"], filtered.map((r) => [...row(r), healthOf.get(r.id)?.reason, vehicleKindName(r.vehicleType), r.currentMileage]));
+              else exportCsv(kind, titles, filtered.map(row));
               toast.success(c.name + " downloaded as a CSV file");
             }}
           >
@@ -528,7 +537,11 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               }}
             />
           ) : (
-            <FleetOverview vehicles={records} coverage={coverage.data} />
+            <FleetOverview
+              vehicles={records}
+              coverage={coverage.data}
+              toAct={health.data?.vehicles.filter((v) => v.verdict === "ACT").length}
+            />
           )}
         </div>
       )}
@@ -629,6 +642,11 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                 <option value="all">
                   All {kind === "vehicles" ? "vehicles" : "records"}
                 </option>
+                {verdicts.map((v) => (
+                  <option key={v} value={v}>
+                    {verdictNames[v]}
+                  </option>
+                ))}
                 {options.map((o) => (
                   <option key={o} value={o}>
                     {label(o)}
@@ -710,10 +728,15 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                                         : label(r.documentType)}
                                 </small>
                               </>
-                            ) : (kind === "vehicles" && i === 3) ||
+                            ) : kind === "vehicles" && i === 1 && verdictOf(r) ? (
+                              <div className="health-cell">
+                                <Status value={verdictOf(r)!} text={String(v)} />
+                                <small>{healthOf.get(r.id)!.reason}</small>
+                              </div>
+                            ) : (kind === "vehicles" && i === 2) ||
                               (kind === "compliance" && i === 2) ? (
                               <Status value={state(r)} />
-                            ) : kind === "vehicles" && i === 4 ? (
+                            ) : kind === "vehicles" && i === 3 ? (
                               <Status
                                 value={coverageOf.get(r.id)?.status || "NONE"}
                                 text={
@@ -820,6 +843,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                 setEditingVehicle(null);
                 reload();
                 coverage.reload();
+                health.reload();
                 toast.success("Vehicle updated");
               }}
             />

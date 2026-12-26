@@ -4,6 +4,8 @@ import prisma from '@/lib/prisma'
 import { getAppSession } from '@/lib/session'
 import { Prisma } from '@prisma/client'
 import { fuelEconomy, serviceSchedule } from '@/lib/fleet-metrics'
+import { currentDocuments, vehicleCoverage } from '@/lib/compliance'
+import { vehicleHealth } from '@/lib/vehicle-health'
 import { measureChain, openChain, saveChain, startProblem } from '@/lib/fuel-chain'
 import { duplicateVehicle, truckUpdateSchema, vehiclePhotoUrl, vehicleProblem } from '@/lib/truck-validation'
 
@@ -45,6 +47,8 @@ export async function GET(
     }
 
     const { photo, ...details } = truck
+    const now = new Date()
+    const service = serviceSchedule([truck], truck.maintenanceRecords, now).vehicles[0]
     // Figures come from the whole history, the same way the fuel and service pages work them out;
     // the page itself lists only the latest few.
     return NextResponse.json({
@@ -55,7 +59,11 @@ export async function GET(
         photoUrl: vehiclePhotoUrl(id, photo),
       },
       economy: fuelEconomy([truck], truck.fuelRecords).vehicles[0],
-      service: serviceSchedule([truck], truck.maintenanceRecords).vehicles[0],
+      service,
+      health: vehicleHealth({
+        cells: vehicleCoverage(truck, currentDocuments(truck.complianceDocuments), now).cells,
+        service, fills: truck.fuelRecords, services: truck.maintenanceRecords,
+      }, now),
     })
   } catch (error) {
     console.error('Error fetching truck:', error)
