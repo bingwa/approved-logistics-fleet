@@ -31,7 +31,9 @@ Built for Kenyan fleets specifically: Kenyan compliance documents (NTSA inspecti
 
 - Two confirmed pilots: one logistics operator (trucks) and one matatu SACCO (minibuses). Launching logistics first is a proposal, not decided.
 - Fuel records arrive both ways, and which dominates is not decided: clerks batch-entering collected receipts, and drivers logging at the pump on a phone. Design must support both until the pilots confirm.
-- Fuel efficiency is computed from full-to-full fills; odometer readings must not go backwards.
+- Fuel is assumed to come from filling stations. Only fleets that say they keep a tank of their own are asked about issuing from it.
+- Fuel efficiency is computed from full-to-full fills; odometer readings must not go backwards. Late receipts are placed in date order and the figures after them worked out again.
+- Every fill-up names its driver where known, and records who entered it.
 - Compliance status is calculated daily in Africa/Nairobi time; documents expiring within 30 days need attention.
 - Email and SMS alert delivery are not enabled yet; alerts are in-app only.
 

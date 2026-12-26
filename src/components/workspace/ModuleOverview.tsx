@@ -1,11 +1,9 @@
 "use client";
 import Link from "next/link";
 import { ArrowUpRight, Gauge, Truck, Wrench } from "lucide-react";
-import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
+import { fuelEconomy, serviceDue, serviceSchedule } from "@/lib/fleet-metrics";
 import type { Coverage } from "./ComplianceCoverage";
 import { Empty, Status, date, money, number, rate, toneOf, type RecordRow } from "./shared";
-
-const days = (n: number) => Math.abs(n) + (Math.abs(n) === 1 ? " day" : " days");
 
 // Fuel leads with how far a shilling of fuel goes, per vehicle, not with a spend total.
 export function FuelOverview({ vehicles, fills }: { vehicles: RecordRow[]; fills: RecordRow[] }) {
@@ -109,7 +107,7 @@ export function ServiceOverview({
   onLog: (vehicleId: string) => void;
 }) {
   const { vehicles: rows, summary } = serviceSchedule(
-    vehicles.map((v) => ({ id: v.id, registration: String(v.registration), make: v.make, model: v.model })),
+    vehicles.map((v) => ({ ...v, registration: String(v.registration) })),
     services.map((s) => ({ ...s, truckId: String(s.truckId), serviceDate: String(s.serviceDate) })),
   );
   const next = rows.find((r) => r.state === "DUE_SOON" || r.state === "SCHEDULED");
@@ -122,7 +120,7 @@ export function ServiceOverview({
             <div className="amount">{summary.overdue}</div>
             <p className="caption">
               {next
-                ? `Next: ${next.registration} in ${days(next.daysToDue!)}`
+                ? `Next: ${next.registration} ${serviceDue(next)}`
                 : summary.unscheduled
                   ? `${summary.unscheduled} ${summary.unscheduled === 1 ? "vehicle has" : "vehicles have"} no service scheduled`
                   : "No upcoming services"}{" "}
@@ -137,7 +135,7 @@ export function ServiceOverview({
           {(
             [
               ["OVERDUE", "Overdue", summary.overdue],
-              ["DUE_SOON", "Due in 30 days", summary.dueSoon],
+              ["DUE_SOON", "Due soon", summary.dueSoon],
               ["NO_SCHEDULE", "No schedule", summary.unscheduled],
             ] as const
           ).map(([state, name, count]) => (
@@ -155,7 +153,7 @@ export function ServiceOverview({
       <section className="panel" aria-labelledby="schedule-title">
         <div className="panel-heading">
           <h2 id="schedule-title">Service schedule</h2>
-          <span className="meta-tag">{rows.length} vehicles</span>
+          <span className="meta-tag">{rows.length} {rows.length === 1 ? "vehicle" : "vehicles"}</span>
         </div>
         {!rows.length ? (
           <Empty title="No vehicles yet" text="Add a vehicle to plan its services." />
@@ -186,12 +184,8 @@ export function ServiceOverview({
                       <Status value={r.state} text={serviceLabels[r.state]} />
                     </td>
                     <td data-label="Next service">
-                      {r.nextDue ? date(r.nextDue) : "—"}
-                      {r.daysToDue !== null && (
-                        <small>
-                          {r.daysToDue < 0 ? days(r.daysToDue) + " overdue" : "in " + days(r.daysToDue)}
-                        </small>
-                      )}
+                      {[r.nextDue && date(r.nextDue), r.nextDueKm && number(r.nextDueKm) + " km"].filter(Boolean).join(" or ") || "—"}
+                      {r.state !== "NO_SCHEDULE" && <small>{serviceDue(r)}</small>}
                     </td>
                     <td data-label="Last service">{r.lastService ? date(r.lastService) : "None recorded"}</td>
                     <td>

@@ -1,22 +1,28 @@
 import prisma from "@/lib/prisma";
 import { DOCUMENT_LABELS, fleetCoverage } from "@/lib/compliance";
+import { serviceDue, serviceSchedule } from "@/lib/fleet-metrics";
 import { createHash } from "node:crypto";
 import { Prisma as PrismaError, type Prisma } from "@prisma/client";
 export async function syncNotifications(userId: string, attempt = 0): Promise<void> {
-  const now = new Date(),
-    soon = new Date(now.getTime() + 31 * 86400000);
+  const now = new Date();
   const [vehicles, docs, services] = await Promise.all([
     prisma.truck.findMany({
       where: { status: { not: "DECOMMISSIONED" } },
-      select: { id: true, registration: true, make: true, model: true, vehicleType: true },
+      select: {
+        id: true, registration: true, make: true, model: true, vehicleType: true,
+        currentMileage: true, serviceIntervalKm: true,
+      },
     }),
     prisma.complianceDocument.findMany({
       where: { voidedAt: null },
       select: { id: true, truckId: true, documentType: true, issueDate: true, expiryDate: true, createdAt: true },
     }),
     prisma.maintenanceRecord.findMany({
-      where: { nextServiceDue: { lte: soon }, status: { not: "CANCELLED" }, voidedAt: null },
-      include: { truck: { select: { registration: true } } },
+      where: { voidedAt: null, truck: { status: { not: "DECOMMISSIONED" } } },
+      select: {
+        id: true, truckId: true, serviceDate: true, createdAt: true, serviceType: true, status: true,
+        mileageAtService: true, nextServiceDue: true, nextServiceMileage: true,
+      },
     }),
   ]);
   const events: Array<Prisma.NotificationUncheckedCreateInput> = [];
@@ -68,36 +74,23 @@ export async function syncNotifications(userId: string, attempt = 0): Promise<vo
       });
     }
   }
-  for (const s of services) {
-    const days = Math.ceil(
-      (s.nextServiceDue!.getTime() - now.getTime()) / 86400000,
-    );
+  // Services follow the same schedule the pages show, so finishing one clears its alert.
+  for (const s of serviceSchedule(vehicles, services, now).vehicles) {
+    if (s.state !== "OVERDUE" && s.state !== "DUE_SOON") continue;
+    const overdue = s.state === "OVERDUE";
     events.push({
       userId,
       type: "MAINTENANCE",
-      priority: days < 0 ? "CRITICAL" : "HIGH",
-      title: days < 0 ? "Service overdue" : "Service due soon",
-      message:
-        s.truck.registration +
-        " · " +
-        (days < 0
-          ? Math.abs(days) + " days overdue"
-          : days + " days remaining"),
+      priority: overdue ? "CRITICAL" : "HIGH",
+      title: overdue ? "Service overdue" : "Service due soon",
+      message: s.registration + " · " + serviceDue(s),
       truckId: s.truckId,
-      truckRegistration: s.truck.registration,
-      actionUrl: "/maintenance?record=" + encodeURIComponent(s.id),
+      truckRegistration: s.registration,
+      actionUrl: "/maintenance?record=" + encodeURIComponent(s.recordId!),
       sourceKey:
         "auto:" +
         createHash("sha256")
-          .update(
-            userId +
-              ":service:" +
-              s.id +
-              ":" +
-              s.nextServiceDue?.toISOString() +
-              ":" +
-              (days < 0 ? "overdue" : "due"),
-          )
+          .update([userId, "service", s.recordId, s.nextDue ?? "", s.nextDueKm ?? "", overdue ? "overdue" : "due"].join(":"))
           .digest("hex"),
     });
   }

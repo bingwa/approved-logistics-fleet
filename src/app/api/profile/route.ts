@@ -34,7 +34,9 @@ export async function GET(request: NextRequest) {
         where: { createdBy: session.user.id }
       }).catch(() => 0),
 
-      fuelRecords: null, // Fuel records do not yet have an author relation.
+      fuelRecords: await prisma.fuelRecord.count({
+        where: { enteredById: session.user.id }
+      }).catch(() => 0),
 
       complianceDocuments: await prisma.complianceDocument.count({
         where: { userId: session.user.id }

@@ -1,6 +1,14 @@
 // Fleet figures derived from records the pages already load. Pure functions, so every view agrees.
 
-type Vehicle = { id: string; registration: string; make?: string; model?: string; status?: string }
+type Vehicle = {
+  id: string
+  registration: string
+  make?: string
+  model?: string
+  status?: string
+  currentMileage?: number | null
+  serviceIntervalKm?: number | null
+}
 type Fill = {
   truckId: string
   date: string | Date
@@ -12,9 +20,14 @@ type Fill = {
   efficiencyLiters?: number | null
 }
 type Service = {
+  id?: string
   truckId: string
   serviceDate: string | Date
+  createdAt?: string | Date
+  serviceType?: string
+  mileageAtService?: number | null
   nextServiceDue?: string | Date | null
+  nextServiceMileage?: number | null
   totalCost?: number | null
   laborCost?: number | null
   partsCost?: number | null
@@ -96,40 +109,81 @@ export type VehicleService = {
   registration: string
   model: string
   state: ServiceState
+  // The service record that set the schedule.
+  recordId: string | null
   nextDue: string | null
   daysToDue: number | null
+  nextDueKm: number | null
+  kmToDue: number | null
   lastService: string | null
   spend: number
 }
 
-// The next service per vehicle comes from its most recent service record with a due date.
+export const SERVICE_SOON_DAYS = 30
+export const SERVICE_SOON_KM = 1000
+
+// "5 days overdue", "in 12 days or 900 km": whichever limits have been passed, or else both.
+export function serviceDue(r: Pick<VehicleService, "daysToDue" | "kmToDue">) {
+  const days = (n: number) => n.toLocaleString("en-KE") + (n === 1 ? " day" : " days")
+  const km = (n: number) => n.toLocaleString("en-KE") + " km"
+  const late = [
+    r.daysToDue !== null && r.daysToDue < 0 && days(-r.daysToDue),
+    r.kmToDue !== null && r.kmToDue < 0 && km(-r.kmToDue),
+  ].filter(Boolean)
+  if (late.length) return late.join(" and ") + " overdue"
+  const left = [r.daysToDue !== null && days(r.daysToDue), r.kmToDue !== null && km(r.kmToDue)].filter(Boolean)
+  return left.length ? "in " + left.join(" or ") : "not scheduled"
+}
+
+// Whole days in Kenya, so the server and every phone count the same way.
+const nairobiDay = (v: string | Date) => Math.floor((time(v) + 3 * 3600000) / DAY)
+
+// The next service comes from the latest record that settles the question: one that names a next
+// date or odometer, or any routine service, which closes whatever was due before it. A repair that
+// names neither leaves the schedule alone. Due by date or by distance, whichever comes first.
 export function serviceSchedule(vehicles: Vehicle[], services: Service[], now = new Date()) {
-  const today = new Date(now)
-  today.setHours(0, 0, 0, 0)
+  const newer = (a: Service | null, s: Service) =>
+    !a || time(s.serviceDate) - time(a.serviceDate) > 0 ||
+    (time(s.serviceDate) === time(a.serviceDate) && time(s.createdAt ?? "1970-01-01") > time(a.createdAt ?? "1970-01-01")) ? s : a
   const rows: VehicleService[] = vehicles.map((v) => {
     const own = services.filter((s) => s.truckId === v.id && s.status !== "CANCELLED")
-    const latest = own.reduce<Service | null>((a, s) => (!a || time(s.serviceDate) > time(a.serviceDate) ? s : a), null)
-    const due = own
-      .filter((s) => s.nextServiceDue)
-      .reduce<Service | null>((a, s) => (!a || time(s.serviceDate) > time(a.serviceDate) ? s : a), null)
-    const dueDate = due?.nextServiceDue ? new Date(due.nextServiceDue) : null
-    if (dueDate) dueDate.setHours(0, 0, 0, 0)
-    const daysToDue = dueDate ? Math.round((dueDate.getTime() - today.getTime()) / DAY) : null
+    const latest = own.reduce(newer, null)
+    const from = own.filter((s) => s.nextServiceDue || s.nextServiceMileage || s.serviceType === "SERVICE").reduce(newer, null)
+    const nextDueKm =
+      from?.nextServiceMileage ??
+      (from?.serviceType === "SERVICE" && from.mileageAtService && v.serviceIntervalKm
+        ? from.mileageAtService + v.serviceIntervalKm
+        : null)
+    // A service can carry a newer reading than the last fill-up.
+    const odometer = Math.max(v.currentMileage ?? 0, ...own.map((s) => s.mileageAtService ?? 0))
+    const daysToDue = from?.nextServiceDue ? nairobiDay(from.nextServiceDue) - nairobiDay(now) : null
+    const kmToDue = nextDueKm !== null ? nextDueKm - odometer : null
     const state: ServiceState =
-      daysToDue === null ? "NO_SCHEDULE" : daysToDue < 0 ? "OVERDUE" : daysToDue <= 30 ? "DUE_SOON" : "SCHEDULED"
+      daysToDue === null && kmToDue === null
+        ? "NO_SCHEDULE"
+        : (daysToDue ?? 0) < 0 || (kmToDue ?? 0) < 0
+          ? "OVERDUE"
+          : (daysToDue ?? Infinity) <= SERVICE_SOON_DAYS || (kmToDue ?? Infinity) <= SERVICE_SOON_KM
+            ? "DUE_SOON"
+            : "SCHEDULED"
     return {
       truckId: v.id,
       registration: v.registration,
       model: [v.make, v.model].filter(Boolean).join(" "),
       state,
-      nextDue: dueDate ? dueDate.toISOString() : null,
+      recordId: from?.id ?? null,
+      nextDue: from?.nextServiceDue ? new Date(from.nextServiceDue).toISOString() : null,
       daysToDue,
+      nextDueKm,
+      kmToDue,
       lastService: latest ? new Date(latest.serviceDate).toISOString() : null,
       spend: own.reduce((n, s) => n + Number(s.totalCost || 0), 0),
     }
   })
   const rank: Record<ServiceState, number> = { OVERDUE: 0, DUE_SOON: 1, SCHEDULED: 2, NO_SCHEDULE: 3 }
-  rows.sort((a, b) => rank[a.state] - rank[b.state] || (a.daysToDue ?? 0) - (b.daysToDue ?? 0) || a.registration.localeCompare(b.registration))
+  // For ordering only, 100 km counts as a day, so the two kinds of limit can be ranked together.
+  const urgency = (r: VehicleService) => Math.min(r.daysToDue ?? Infinity, r.kmToDue === null ? Infinity : r.kmToDue / 100)
+  rows.sort((a, b) => rank[a.state] - rank[b.state] || (a.state === "NO_SCHEDULE" ? 0 : urgency(a) - urgency(b)) || a.registration.localeCompare(b.registration))
   return {
     vehicles: rows,
     summary: {

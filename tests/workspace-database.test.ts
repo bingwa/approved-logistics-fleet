@@ -69,7 +69,7 @@ describe.skipIf(!enabled)("workspace persistence and access boundaries", () => {
         make: "Test",
         model: "Test",
         year: 2024,
-        currentMileage: 0,
+        currentMileage: 0, startingMileage: 0,
       },
     });
     await prisma.complianceDocument.create({

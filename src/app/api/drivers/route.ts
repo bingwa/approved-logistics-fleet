@@ -71,7 +71,11 @@ export async function POST(request: NextRequest) {
       );
     const { photo, ...profile } = parsed.data;
     const driver = await prisma.driverProfile.create({
-      data: { ...profile, ...(photo ? { photo: { create: { data: photo } } } : {}) },
+      data: {
+        ...profile,
+        ...(photo ? { photo: { create: { data: photo } } } : {}),
+        ...(profile.assignedTruckId ? { assignments: { create: { truckId: profile.assignedTruckId } } } : {}),
+      },
     });
     return NextResponse.json({ driver }, { status: 201 });
   } catch (e) {

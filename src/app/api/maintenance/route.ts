@@ -62,6 +62,7 @@ export async function GET(request: NextRequest) {
       try {
         return {
           id: record.id || `missing-id-${index}`,
+          truckId: record.truckId,
           serviceDate: record.serviceDate || new Date().toISOString(),
           serviceType: record.serviceType || 'UNKNOWN',
           maintenanceCategory: record.maintenanceCategory || 'UNKNOWN',
@@ -75,6 +76,8 @@ export async function GET(request: NextRequest) {
           technicianName: record.technicianName || null,
           mileageAtService: record.mileageAtService || null,
           nextServiceDue: record.nextServiceDue || null,
+          nextServiceMileage: record.nextServiceMileage,
+          workAreas: record.workAreas,
           routeTaken: record.routeTaken || null,
           status: record.status || 'COMPLETED',
           createdAt: record.createdAt || new Date().toISOString(),
@@ -175,6 +178,8 @@ export async function POST(request: NextRequest) {
       technicianName,
       mileageAtService,
       nextServiceDue,
+      nextServiceMileage,
+      workAreas,
       routeTaken,
       receiptUrl,
       spareParts
@@ -186,6 +191,22 @@ export async function POST(request: NextRequest) {
         error: 'Choose a vehicle, a service date and a service type.',
         success: false
       }, { status: 400 })
+    }
+
+    // The reading must agree with the fill-ups on the days before and after the service.
+    if (mileageAtService) {
+      const from = new Date(serviceDate), until = new Date(from.getTime() + 86400000)
+      const near = (date: object, order: 'asc' | 'desc') => prisma.fuelRecord.findFirst({
+        where: { truckId, voidedAt: null, date }, orderBy: { date: order }, select: { odometerReading: true },
+      })
+      const [before, after] = await Promise.all([near({ lt: from }, 'desc'), near({ gte: until }, 'asc')])
+      const km = (n: number) => n.toLocaleString('en-KE') + ' km'
+      const problem = before && mileageAtService < before.odometerReading
+        ? `The odometer already read ${km(before.odometerReading)} at the fill-up before this service. Check the reading and the date.`
+        : after && mileageAtService > after.odometerReading
+          ? `The fill-up after this service reads ${km(after.odometerReading)}, so this reading cannot be higher. Check the reading and the date.`
+          : null
+      if (problem) return NextResponse.json({ error: problem, success: false }, { status: 409 })
     }
 
     // Create maintenance record with spare parts
@@ -203,6 +224,8 @@ export async function POST(request: NextRequest) {
         technicianName: technicianName || '',
         mileageAtService: mileageAtService ? Number(mileageAtService) : null,
         nextServiceDue: nextServiceDue ? new Date(nextServiceDue) : null,
+        nextServiceMileage: nextServiceMileage ?? null,
+        workAreas,
         routeTaken: routeTaken || '',
         receiptUrl: receiptUrl || '',
         status: 'COMPLETED',

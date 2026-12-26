@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import prisma from '@/lib/prisma'
 import { getAppSession } from '@/lib/session'
-import { lockVehicle } from '@/lib/vehicle-lock'
+import { measureChain, openChain, saveChain } from '@/lib/fuel-chain'
 
 export type VoidKind = 'fuel' | 'maintenance' | 'compliance'
 
@@ -27,22 +27,12 @@ export async function voidRecord(request: NextRequest, kind: VoidKind, id: strin
     if (kind === 'fuel') {
       await prisma.$transaction(async (tx) => {
         const target = await tx.fuelRecord.findUnique({ where: { id }, select: { truckId: true } })
-        if (target) await lockVehicle(tx, target.truckId)
-        const record = await tx.fuelRecord.findUnique({ where: { id } })
-        if (!record || record.voidedAt) throw new VoidConflict('This fill-up was not found or is already void')
-        // Every fill's odometer anchors the next one, so only the latest fill can be undone.
-        const latest = await tx.fuelRecord.findFirst({
-          where: { truckId: record.truckId, voidedAt: null },
-          orderBy: { date: 'desc' },
-        })
-        if (latest?.id !== record.id)
-          throw new VoidConflict('Only the most recent fill-up for a vehicle can be voided, because later fills depend on its odometer reading')
-        const rolled = await tx.truck.updateMany({
-          where: { id: record.truckId, currentMileage: record.odometerReading },
-          data: { currentMileage: record.previousOdometer },
-        })
-        if (rolled.count !== 1) throw new VoidConflict('The vehicle odometer changed since this fill-up. Refresh and try again')
+        const truck = target && await openChain(tx, target.truckId)
+        if (!truck?.fills.some((f) => f.id === id)) throw new VoidConflict('This fill-up was not found or is already void')
         await tx.fuelRecord.update({ where: { id }, data: stamp })
+        // The fill-ups after it are measured again from the one before it.
+        const { rows, currentMileage } = measureChain(truck, truck.fills.filter((f) => f.id !== id))
+        await saveChain(tx, target!.truckId, truck, rows, currentMileage)
       })
     } else if (kind === 'maintenance') {
       const res = await prisma.maintenanceRecord.updateMany({ where: { id, voidedAt: null }, data: stamp })

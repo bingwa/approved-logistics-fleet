@@ -47,6 +47,8 @@ export function VehicleForm({
     onBusyChange?.(true);
     setError("");
     const data = Object.fromEntries(new FormData(e.currentTarget));
+    // Correcting the start re-measures every fill-up, so it is sent only when it was changed.
+    if (Number(data.startingMileage) === vehicle?.startingMileage) delete data.startingMileage;
     try {
       const res = await fetch(editing ? "/api/trucks/" + encodeURIComponent(vehicle!.id) : "/api/trucks", {
         method: editing ? "PUT" : "POST",
@@ -71,7 +73,7 @@ export function VehicleForm({
       {!quiet && (
         <div className="inline-notice">
           {editing
-            ? "The odometer moves with each fill-up, so it is not edited here."
+            ? "The odometer moves with each fill-up. Correct the starting reading here only if it was entered wrong."
             : "The starting odometer anchors future fill-ups. Check it before saving."}
         </div>
       )}
@@ -187,6 +189,49 @@ export function VehicleForm({
               />
             </div>
           )}
+        </div>
+        <div className="details-grid">
+          {editing && (
+            <div className="field field-wide">
+              <label htmlFor="startingMileage">Odometer when added · km</label>
+              <input
+                id="startingMileage"
+                name="startingMileage"
+                type="number"
+                required
+                min={0}
+                step={1}
+                max={2147483647}
+                defaultValue={vehicle?.startingMileage}
+                disabled={busy}
+              />
+              <small>Changing this works out the vehicle&apos;s distances again.</small>
+            </div>
+          )}
+          {(
+            [
+              ["tankCapacity", "Tank size · litres", "e.g. 200", "Helps catch fill-ups larger than the tank.", 2000, vehicle?.tankCapacity],
+              ["serviceIntervalKm", "Service every · km", "e.g. 10000", "Reminds you when a service is close.", 100000, vehicle?.serviceIntervalKm],
+            ] as const
+          ).map(([name, title, placeholder, hint, max, value]) => (
+            <div className="field" key={name}>
+              <label htmlFor={name}>
+                {title} <span className="optional-tag">Optional</span>
+              </label>
+              <input
+                id={name}
+                name={name}
+                type="number"
+                min={1}
+                max={max}
+                step={1}
+                placeholder={placeholder}
+                defaultValue={value ?? ""}
+                disabled={busy}
+              />
+              <small>{hint}</small>
+            </div>
+          ))}
         </div>
         <div className="details-grid">
           {(

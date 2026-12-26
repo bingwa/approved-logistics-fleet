@@ -10,7 +10,6 @@ import {
   Plus,
   RotateCw,
   ShieldCheck,
-  UserRound,
   Wrench,
 } from "lucide-react";
 import {
@@ -25,7 +24,8 @@ import { VehiclePicture } from "./VehiclePicture";
 import { VehicleForm } from "./VehicleForm";
 import { DriverAvatar } from "./DriverPhoto";
 import { DOCUMENT_LABELS, type CoverageCell } from "@/lib/compliance";
-import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
+import { serviceDue, type VehicleEconomy, type VehicleService } from "@/lib/fleet-metrics";
+import { workAreaNames } from "@/lib/work-areas";
 import { ActivityForm } from "./ActivityForm";
 import { FormDialog } from "./FormDialog";
 import type { Coverage } from "./ComplianceCoverage";
@@ -64,7 +64,7 @@ const cellDetail = (c: CoverageCell) =>
 export function VehicleProfile({ id }: { id: string }) {
   const { data: session } = useSession();
   const canAdd = !!session && session.user.role !== "VIEWER";
-  const truck = useData<{ truck: Detail }>("/api/trucks/" + encodeURIComponent(id));
+  const truck = useData<{ truck: Detail; economy: VehicleEconomy; service: VehicleService }>("/api/trucks/" + encodeURIComponent(id));
   const coverage = useData<Coverage>("/api/compliance/coverage");
   const drivers = useData<{ drivers: DriverRow[] }>("/api/drivers");
   const [form, setForm] = useState<{ kind: Kind; type?: string } | null>(null);
@@ -134,21 +134,13 @@ export function VehicleProfile({ id }: { id: string }) {
         <Failure error={truck.error || "This vehicle could not be found."} retry={truck.reload} />
       </>
     );
+  const { economy: mine, service: schedule } = truck.data!;
   const cover = coverage.data?.vehicles.find((c) => c.truckId === v.id);
-  const economy = fuelEconomy(
-    [{ id: v.id, registration: String(v.registration) }],
-    v.fuelRecords.map((f) => ({ ...f, truckId: v.id, date: String(f.date), liters: Number(f.liters) })),
-  );
   const services = v.maintenanceRecords.map((s) => ({
     ...s,
     totalCost: Number(s.laborCost || 0) + (s.spareParts || []).reduce((n, p) => n + Number(p.totalPrice || 0), 0),
   }));
-  const schedule = serviceSchedule(
-    [{ id: v.id, registration: String(v.registration) }],
-    services.map((s) => ({ ...s, truckId: v.id, serviceDate: String(s.serviceDate) })),
-  ).vehicles[0];
   const crew = (drivers.data?.drivers || []).filter((d) => d.assignedTruckId === v.id);
-  const mine = economy.vehicles[0];
   function saved() {
     if (form) toast.success(savedMessage(form.kind));
     setForm(null);
@@ -193,17 +185,21 @@ export function VehicleProfile({ id }: { id: string }) {
             <dd>{v.engineNumber || "Not recorded"}</dd>
           </div>
           <div>
+            <dt>Tank size</dt>
+            <dd>{v.tankCapacity ? number(v.tankCapacity) + " L" : "Not recorded"}</dd>
+          </div>
+          <div>
+            <dt>Service every</dt>
+            <dd>{v.serviceIntervalKm ? number(v.serviceIntervalKm) + " km" : "Not set"}</dd>
+          </div>
+          <div>
             <dt>Fuel economy</dt>
             <dd>{mine.kmpl !== null ? number(mine.kmpl) + " km/L" : "Not measured yet"}</dd>
           </div>
           <div>
             <dt>Next service</dt>
             <dd>
-              {schedule.daysToDue === null
-                ? "Not scheduled"
-                : schedule.daysToDue < 0
-                  ? days(schedule.daysToDue) + " overdue"
-                  : "In " + days(schedule.daysToDue)}
+              {serviceDue(schedule).replace(/^./, (c) => c.toUpperCase())}
             </dd>
           </div>
         </dl>
@@ -251,7 +247,7 @@ export function VehicleProfile({ id }: { id: string }) {
           <div className="panel-heading">
             <h2 id="profile-fuel">Fuel</h2>
             <span className="meta-tag">
-              {mine.kshPerKm !== null ? rate(mine.kshPerKm) + " per km" : "Cost per km not measured"}
+              {mine.kshPerKm !== null ? rate(mine.kshPerKm) + " fuel per km" : "Fuel per km not measured"}
             </span>
           </div>
           {!v.fuelRecords.length ? (
@@ -287,9 +283,9 @@ export function VehicleProfile({ id }: { id: string }) {
               {services.map((s) => (
                 <li key={s.id}>
                   <div>
-                    <strong>{label(s.serviceType)} · {label(s.maintenanceCategory)}</strong>
+                    <strong>{workAreaNames(s.workAreas) || label(s.serviceType)}</strong>
                     <small>
-                      {date(s.serviceDate)} · {s.vendorName}
+                      {label(s.maintenanceCategory)} · {date(s.serviceDate)} · {s.vendorName}
                     </small>
                   </div>
                   <span className="profile-figure">{money(s.totalCost)}</span>

@@ -31,10 +31,14 @@ describe('fuel measurement', () => {
   it('does not invent efficiency from partial or legacy records', () => {
     expect(aggregateEfficiency([{}, { efficiencyDistance: -1, efficiencyLiters: 20 }])).toBeNull()
   })
+  it('needs no attendant, and assumes a filling station', () => {
+    const parsed = fuelSchema.parse({ truckId: 'test', date: '2026-10-10T00:00:00Z', liters: 20, costPerLiter: 100, odometerReading: 200 })
+    expect(parsed.source).toBe('STATION')
+  })
   it.each([0, -5, Infinity, NaN, '20'])('rejects invalid fuel quantity %s', liters => {
     expect(fuelSchema.safeParse({
       truckId: 'test', date: '2026-10-10T00:00:00Z', liters, costPerLiter: 100,
-      previousOdometer: 100, odometerReading: 200, attendantName: 'Test',
+      odometerReading: 200,
     }).success).toBe(false)
   })
 })

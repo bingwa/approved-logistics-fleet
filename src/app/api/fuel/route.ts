@@ -1,25 +1,40 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
-import { lockVehicle } from '@/lib/vehicle-lock'
 import { fuelSchema } from '@/lib/fuel'
+import { measureChain, openChain, readingProblem, saveChain } from '@/lib/fuel-chain'
 
 class FuelConflict extends Error {}
 
 export async function GET() {
   try {
-    if (!await getAppSession()) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
+    const session = await getAppSession()
+    if (!session) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     const fuelRecords = await prisma.fuelRecord.findMany({
       where: { voidedAt: null },
-      include: { truck: { select: { registration: true, make: true, model: true } } },
+      include: {
+        truck: { select: { registration: true, make: true, model: true } },
+        driver: { select: { id: true, fullName: true, userId: true } },
+        enteredBy: { select: { name: true, email: true } },
+      },
       orderBy: { date: 'desc' },
     })
-    return NextResponse.json({ fuelRecords: fuelRecords.map(record => ({
-      ...record,
-      // Legacy ratios have no verified full-to-full coverage.
-      efficiencyKmpl: record.efficiencyDistance && record.efficiencyLiters
-        ? record.efficiencyDistance / record.efficiencyLiters : null,
-    })) })
+    // Drivers see their own name on a fill-up, not who else was driving or entering records.
+    const own = session.user.role === 'DRIVER'
+    return NextResponse.json({ fuelRecords: fuelRecords.map(({ driver, driverId, enteredBy, enteredById, ...record }) => {
+      const shown = !own || driver?.userId === session.user.id
+      return {
+        ...record,
+        driverId: shown ? driverId : null,
+        driverName: shown ? driver?.fullName ?? null : null,
+        enteredByName: !own || enteredById === session.user.id ? enteredBy?.name || enteredBy?.email || null : null,
+        // Legacy ratios have no verified full-to-full coverage.
+        efficiencyKmpl: record.efficiencyDistance && record.efficiencyLiters
+          ? record.efficiencyDistance / record.efficiencyLiters : null,
+      }
+    }) })
   } catch (error) {
     console.error('Failed to fetch fuel records', error)
     return NextResponse.json({ error: 'Fuel records could not be loaded. Please try again.' }, { status: 500 })
@@ -34,52 +49,38 @@ export async function POST(request: NextRequest) {
     const parsed = fuelSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: 'Some fill-up details are missing or not valid. Check the form and try again.' }, { status: 400 })
     const input = parsed.data
-    if (input.date > new Date() || input.odometerReading < input.previousOdometer) {
-      return NextResponse.json({ error: 'The fill-up date cannot be in the future, and the odometer cannot be lower than the last reading for this vehicle.' }, { status: 400 })
-    }
-    const fuelRecord = await prisma.$transaction(async tx => {
-      await lockVehicle(tx, input.truckId)
-      const truck = await tx.truck.findUnique({ where: { id: input.truckId } })
+    if (input.date > new Date())
+      return NextResponse.json({ error: 'The fill-up date cannot be in the future.' }, { status: 400 })
+    // A driver's own account can only ever log that driver.
+    const driverId = session.user.role === 'DRIVER'
+      ? (await prisma.driverProfile.findUnique({ where: { userId: session.user.id }, select: { id: true } }))?.id ?? null
+      : input.driverId ?? null
+    const id = randomUUID()
+    await prisma.$transaction(async tx => {
+      const truck = await openChain(tx, input.truckId)
       if (!truck || truck.status !== 'ACTIVE') throw new FuelConflict('Choose a vehicle that is on the road. This one is in maintenance or retired.')
-      if (input.previousOdometer !== truck.currentMileage) throw new FuelConflict('The odometer for this vehicle changed while you were entering this fill-up. Refresh and try again.')
-      const latest = await tx.fuelRecord.findFirst({ where: { truckId: truck.id, voidedAt: null }, orderBy: { date: 'desc' } })
-      if (latest && input.date <= latest.date) throw new FuelConflict('Fuel entries must follow the latest recorded date')
-      let efficiencyDistance: number | null = null
-      let efficiencyLiters: number | null = null
-      if (input.fullTank) {
-        const baseline = await tx.fuelRecord.findFirst({
-          where: { truckId: truck.id, fullTank: true, voidedAt: null }, orderBy: { date: 'desc' },
-        })
-        if (baseline) {
-          const partial = await tx.fuelRecord.aggregate({
-            where: { truckId: truck.id, voidedAt: null, date: { gt: baseline.date } }, _sum: { liters: true },
-          })
-          const distance = input.odometerReading - baseline.odometerReading
-          if (distance > 0) {
-            efficiencyDistance = distance
-            efficiencyLiters = (partial._sum.liters ?? 0) + input.liters
-          }
-        }
-      }
-      const updated = await tx.truck.updateMany({
-        where: { id: truck.id, currentMileage: input.previousOdometer },
-        data: { currentMileage: input.odometerReading },
-      })
-      if (updated.count !== 1) throw new FuelConflict('Mileage changed. Refresh and try again.')
-      return tx.fuelRecord.create({
+      const problem = readingProblem(truck, truck.fills, input.date, input.odometerReading)
+      if (problem) throw new FuelConflict(problem)
+      const { rows, currentMileage } = measureChain(truck, [...truck.fills, { ...input, id }])
+      await tx.fuelRecord.create({
         data: {
           ...input,
-          previousOdometer: truck.currentMileage,
+          ...rows.find(r => r.id === id)!,
+          // Each source keeps only the detail that belongs to it.
+          stationName: input.source === 'STATION' ? input.stationName || null : null,
+          attendantName: input.source === 'OWN_TANK' ? input.attendantName || null : null,
+          driverId,
+          enteredById: session.user.id,
           totalCost: Math.round(input.liters * input.costPerLiter * 100) / 100,
-          distanceCovered: input.odometerReading - truck.currentMileage,
-          efficiencyDistance, efficiencyLiters,
-          efficiencyKmpl: efficiencyDistance && efficiencyLiters ? efficiencyDistance / efficiencyLiters : null,
         },
       })
+      await saveChain(tx, input.truckId, truck, rows, currentMileage)
     })
-    return NextResponse.json({ success: true, fuelRecordId: fuelRecord.id }, { status: 201 })
+    return NextResponse.json({ success: true, fuelRecordId: id }, { status: 201 })
   } catch (error) {
     if (error instanceof FuelConflict) return NextResponse.json({ error: error.message }, { status: 409 })
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003')
+      return NextResponse.json({ error: 'That driver is no longer on the list. Refresh and choose again.' }, { status: 400 })
     console.error('Failed to create fuel record', error)
     return NextResponse.json({ error: 'The fill-up was not saved. Please try again.' }, { status: 500 })
   }

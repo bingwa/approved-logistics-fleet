@@ -27,6 +27,8 @@ export const fleetProfileSchema = z.object({
   registrationNumber: optional(100),
   kraPin: optional(20).transform((v) => v?.toUpperCase() ?? null)
     .refine((v) => !v || isKraPin(v), 'A KRA PIN is a letter, nine digits and a letter, such as P051234567X'),
+  // A ticked box arrives as "on"; an unticked one is not sent at all.
+  ownFuelTank: z.union([z.boolean(), z.literal('on')]).optional().transform((v) => v === true || v === 'on'),
 }).strict()
 
 export type FleetProfileInput = z.input<typeof fleetProfileSchema>

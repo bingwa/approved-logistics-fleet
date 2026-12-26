@@ -189,6 +189,9 @@ export function exportCsv(name: string, columns: string[], rows: unknown[][]) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// Where the fuel came from, in words.
+export const fuelPlace = (r: RecordRow) =>
+  r.source === "OWN_TANK" ? "Our own tank" : r.stationName || "Filling station";
 export type RecordRow = {
   id: string;
   registration?: string;
@@ -208,16 +211,20 @@ export type RecordRow = {
   issueDate?: string;
   costPerLiter?: number;
   efficiencyKmpl?: number;
-  attendantName?: string;
+  attendantName?: string | null;
+  source?: "STATION" | "OWN_TANK";
+  stationName?: string | null;
+  driverId?: string | null;
+  enteredByName?: string | null;
   route?: string;
   fuelType?: string;
   liters?: number;
   totalCost?: number;
   cost?: number;
   pricePerLiter?: number;
-  fuelStation?: string;
-  driverName?: string;
+  driverName?: string | null;
   odometer?: number;
+  odometerReading?: number;
   currentOdometer?: number;
   fullTank?: boolean;
   fuelEfficiency?: number;
@@ -235,6 +242,15 @@ export type RecordRow = {
   chassisNumber?: string | null;
   engineNumber?: string | null;
   photoUrl?: string | null;
+  startingMileage?: number;
+  tankCapacity?: number | null;
+  serviceIntervalKm?: number | null;
+  createdAt?: string;
+  lastFillAt?: string;
+  mileageAtService?: number | null;
+  nextServiceDue?: string | null;
+  nextServiceMileage?: number | null;
+  workAreas?: string[];
   truckId?: string;
   current?: boolean;
   notes?: string;

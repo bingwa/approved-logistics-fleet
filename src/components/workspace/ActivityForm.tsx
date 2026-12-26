@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { compressImage } from "@/lib/compress-image";
+import { WORK_AREAS, workAreaKeys, workAreaNames, type WorkArea } from "@/lib/work-areas";
 import {
   useData,
   Loading,
@@ -37,6 +38,17 @@ type Field = {
   min?: number | string;
   max?: number | string;
   step?: number;
+  hint?: string;
+  suggestions?: string[];
+};
+type FuelOptions = {
+  ownFuelTank: boolean;
+  stations: string[];
+  drivers: {
+    id: string;
+    fullName: string;
+    assignments: { truckId: string; startedAt: string; endedAt: string | null }[];
+  }[];
 };
 // The review step reads like the record will: dates in words, figures grouped, money in KSh.
 const reviewValue = (f: Field, value: string) => {
@@ -86,6 +98,7 @@ export function ActivityForm({
     loading,
     reload,
   } = useData<{ trucks: RecordRow[] }>("/api/trucks");
+  const choices = useData<FuelOptions>(kind === "fuel" ? "/api/fuel/options" : null);
   const [step, setStep] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -112,11 +125,36 @@ export function ActivityForm({
     category: "PREVENTIVE",
     type: initialDocumentType || "",
     cost: "0",
+    source: "STATION",
   });
+  const [areas, setAreas] = useState<WorkArea[]>([]);
+  const [pickedDriver, setPickedDriver] = useState(false);
   const [parts, setParts] = useState<
     Array<{ name: string; quantity: string; price: string }>
   >([]);
   const selected = data?.trucks.find((t) => t.id === values.truckId);
+  const people = choices.data?.drivers;
+  const ownTank = values.source === "OWN_TANK";
+  const km = (n?: number | null) => Number(n || 0).toLocaleString("en-KE") + " km";
+  // A receipt found late belongs before a fill-up already recorded, so today's odometer is no guide.
+  const filledAt = new Date(values.when);
+  const late = kind === "fuel" && !!selected?.lastFillAt && filledAt < new Date(selected.lastFillAt);
+  const beforeAdded = kind === "fuel" && !!selected?.createdAt && filledAt < new Date(selected.createdAt);
+  const lowest = late || beforeAdded ? 0 : Number(selected?.currentMileage || 0);
+  // Suggest whoever had the vehicle on that day, unless someone has already been chosen.
+  useEffect(() => {
+    if (!people || pickedDriver) return;
+    const on = new Date(values.when);
+    const had = people.filter((d) =>
+      d.assignments.some(
+        (a) =>
+          a.truckId === values.truckId &&
+          new Date(a.startedAt).setHours(0, 0, 0, 0) <= on.getTime() &&
+          (!a.endedAt || on <= new Date(a.endedAt)),
+      ),
+    );
+    setValues((v) => ({ ...v, driver: had.length === 1 ? had[0].id : "" }));
+  }, [people, pickedDriver, values.truckId, values.when]);
   // Only the documents this vehicle type requires can be recorded against it.
   const documentTypes = REQUIRED_DOCUMENTS[selected?.vehicleType || "TRUCK"];
   useEffect(() => {
@@ -162,10 +200,24 @@ export function ActivityForm({
             title: "Odometer · km",
             type: "number",
             required: true,
-            min: selected?.currentMileage || 0,
+            min: lowest,
             max: 2147483647,
             step: 1,
           },
+          ...(people?.length
+            ? [
+                {
+                  name: "driver",
+                  title: "Driver",
+                  required: true,
+                  options: [
+                    ["", "Who was driving?"],
+                    ...people.map((d) => [d.id, d.fullName]),
+                    ["none", "Not known"],
+                  ],
+                },
+              ]
+            : []),
         ]
       : kind === "maintenance"
         ? [
@@ -220,6 +272,20 @@ export function ActivityForm({
   const details: Field[] =
     kind === "fuel"
       ? [
+          // Asked only of fleets that have said they keep fuel of their own.
+          ...(choices.data?.ownFuelTank
+            ? [
+                {
+                  name: "source",
+                  title: "Filled from",
+                  required: true,
+                  options: [
+                    ["STATION", "Filling station"],
+                    ["OWN_TANK", "Our own tank"],
+                  ] as [string, string][],
+                },
+              ]
+            : []),
           {
             name: "litres",
             title: "Litres dispensed",
@@ -231,16 +297,18 @@ export function ActivityForm({
           },
           {
             name: "rate",
-            title: "Price per litre · KSh",
+            title: ownTank ? "Cost per litre · KSh" : "Price per litre · KSh",
             type: "number",
             min: 0,
             max: 100000,
             step: 0.01,
             required: true,
           },
-          { name: "attendant", title: "Attendant name", required: true },
+          ownTank
+            ? { name: "attendant", title: "Issued by" }
+            : { name: "station", title: "Filling station", suggestions: choices.data?.stations },
+          { name: "receipt", title: ownTank ? "Voucher number" : "Receipt number" },
           { name: "route", title: "Route" },
-          { name: "receipt", title: "Receipt number" },
         ]
       : kind === "maintenance"
         ? [
@@ -263,12 +331,25 @@ export function ActivityForm({
               min: 0,
               max: 2147483647,
               step: 1,
+              hint: "Needed for reminders by distance.",
             },
             {
               name: "nextService",
-              title: "Next service due",
+              title: "Next service date",
               type: "date",
               min: values.when,
+            },
+            {
+              name: "nextServiceKm",
+              title: "Next service odometer · km",
+              type: "number",
+              min: 0,
+              max: 2147483647,
+              step: 1,
+              hint:
+                values.serviceType === "SERVICE" && selected?.serviceIntervalKm
+                  ? `Leave blank to use this vehicle's ${km(selected.serviceIntervalKm)} interval${values.odometer ? " (" + km(Number(values.odometer) + selected.serviceIntervalKm) + ")" : ""}.`
+                  : "The reminder comes at the date or the odometer, whichever is first.",
             },
           ]
         : [
@@ -314,17 +395,26 @@ export function ActivityForm({
     }
   };
   // Figures a person could mistype; each needs a second look rather than a block.
-  const capacity = selected?.vehicleType === "MATATU" ? 100 : 400;
+  const capacity = selected?.tankCapacity || (selected?.vehicleType === "MATATU" ? 100 : 400);
+  const jump = Number(values.odometer || 0) - Number(selected?.currentMileage || 0);
   const warnings =
-    kind !== "fuel"
+    kind === "maintenance"
+      ? jump > 1500
+        ? [`The odometer at service is ${km(jump)} past the last reading for this vehicle. Check it.`]
+        : []
+      : kind !== "fuel"
       ? []
       : [
-          values.odometer &&
-          Number(values.odometer) - Number(selected?.currentMileage || 0) > 1500
-            ? `That is ${(Number(values.odometer) - Number(selected?.currentMileage || 0)).toLocaleString("en-KE")} km since the last reading. Check the odometer.`
+          beforeAdded && values.odometer && Number(values.odometer) < Number(selected?.startingMileage || 0)
+            ? `${km(Number(values.odometer))} is lower than when this vehicle was added (${km(selected?.startingMileage)}). That is right only if the fill-up was before then.`
+            : "",
+          !late && jump > 1500
+            ? `That is ${km(jump)} since the last reading. Check the odometer.`
             : "",
           values.litres && Number(values.litres) > capacity
-            ? `${values.litres} L is more than a ${selected?.vehicleType === "MATATU" ? "matatu" : "truck"} tank usually holds (about ${capacity} L).`
+            ? selected?.tankCapacity
+              ? `${values.litres} L is more than this vehicle's ${capacity} L tank holds.`
+              : `${values.litres} L is more than a ${selected?.vehicleType === "MATATU" ? "matatu" : "truck"} tank usually holds (about ${capacity} L).`
             : "",
           values.rate && (Number(values.rate) < 100 || Number(values.rate) > 350)
             ? `KSh ${values.rate} per litre is outside the usual range. Check the pump price.`
@@ -335,7 +425,7 @@ export function ActivityForm({
     odometer: "Enter the odometer reading in km.",
     litres: "Enter how many litres were dispensed.",
     rate: "Enter the price per litre.",
-    attendant: "Enter the pump attendant's name.",
+    driver: "Choose who was driving, or Not known.",
     vendor: "Enter who did the work.",
     description: "Describe the work that was done.",
     certificate: "Enter the certificate number.",
@@ -355,10 +445,10 @@ export function ActivityForm({
       if (!v || f.type !== "number") continue;
       const n = Number(v);
       if (!Number.isFinite(n)) return at(f.name, f.title + " must be a number.");
-      if (kind === "fuel" && f.name === "odometer" && n < Number(selected?.currentMileage || 0))
+      if (kind === "fuel" && f.name === "odometer" && n < lowest)
         return at(
           f.name,
-          `Enter at least ${Number(selected?.currentMileage || 0).toLocaleString("en-KE")} km. That is the last recorded reading for this vehicle.`,
+          `Enter at least ${km(lowest)}. That is the last recorded reading for this vehicle.`,
         );
       if (f.step === 1 && !Number.isInteger(n)) return at(f.name, f.title + " must be a whole number.");
       if (n < Number(f.min ?? 0))
@@ -381,6 +471,10 @@ export function ActivityForm({
       return at("expires", "Expiry must be after the issue date.");
     if (kind === "maintenance" && names.includes("nextService") && values.nextService && values.nextService <= values.when)
       return at("nextService", "The next service must be after this service.");
+    if (kind === "maintenance" && names.includes("nextServiceKm") && values.nextServiceKm && values.odometer && Number(values.nextServiceKm) <= Number(values.odometer))
+      return at("nextServiceKm", "This must be higher than the odometer at this service.");
+    if (kind === "maintenance" && names.includes("category") && !areas.length)
+      return at("areas", "Choose what was worked on.");
     if (
       step >= 1 &&
       kind === "maintenance" &&
@@ -412,7 +506,7 @@ export function ActivityForm({
     );
     if (problem) {
       // Show the step that holds the problem and put focus on the field.
-      const onBasics = basics.some((b) => b.name === problem.field);
+      const onBasics = problem.field === "areas" || basics.some((b) => b.name === problem.field);
       if (step === 2) setStep(onBasics ? 0 : 1);
       if (problem.field === "parts") {
         setError(problem.message);
@@ -461,10 +555,12 @@ export function ActivityForm({
               liters: Number(v.litres),
               costPerLiter: Number(v.rate),
               odometerReading: Number(v.odometer),
-              previousOdometer: selected?.currentMileage,
               fullTank: full,
               route: v.route || null,
-              attendantName: v.attendant,
+              source: v.source,
+              stationName: ownTank ? null : v.station || null,
+              attendantName: ownTank ? v.attendant || null : null,
+              driverId: v.driver && v.driver !== "none" ? v.driver : null,
               receiptNumber: v.receipt || null,
               receiptUrl: url,
             }
@@ -481,6 +577,8 @@ export function ActivityForm({
                 technicianName: v.technician || null,
                 mileageAtService: v.odometer ? Number(v.odometer) : null,
                 nextServiceDue: v.nextService ? asDate(v.nextService) : null,
+                nextServiceMileage: v.nextServiceKm ? Number(v.nextServiceKm) : null,
+                workAreas: areas,
                 receiptUrl: url,
                 spareParts: parts.map((p) => ({
                   name: p.name,
@@ -530,11 +628,14 @@ export function ActivityForm({
         e: React.ChangeEvent<
           HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
         >,
-      ) => change(f.name, e.target.value),
+      ) => {
+        if (f.name === "driver") setPickedDriver(true);
+        change(f.name, e.target.value);
+      },
       required: f.required,
       disabled: busy,
       "aria-invalid": fieldError?.field === f.name || undefined,
-      "aria-describedby": fieldError?.field === f.name ? "activity-" + f.name + "-error" : undefined,
+      "aria-describedby": fieldError?.field === f.name ? "activity-" + f.name + "-error" : f.hint ? "activity-" + f.name + "-hint" : undefined,
     };
     return (
       <div
@@ -563,8 +664,17 @@ export function ActivityForm({
             max={f.max}
             step={f.step}
             maxLength={200}
+            list={f.suggestions?.length ? common.id + "-list" : undefined}
           />
         )}
+        {!!f.suggestions?.length && (
+          <datalist id={common.id + "-list"}>
+            {f.suggestions.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        )}
+        {f.hint && fieldError?.field !== f.name && <small id={"activity-" + f.name + "-hint"}>{f.hint}</small>}
         {fieldError?.field === f.name && (
           <small className="field-error" id={"activity-" + f.name + "-error"}>
             {fieldError.message}
@@ -573,8 +683,9 @@ export function ActivityForm({
       </div>
     );
   }
-  if (loading) return <Loading />;
+  if (loading || choices.loading) return <Loading />;
   if (loadError) return <Failure error={loadError} retry={reload} />;
+  if (choices.error) return <Failure error={choices.error} retry={choices.reload} />;
   if (!data?.trucks.length)
     return (
       <Empty
@@ -597,10 +708,41 @@ export function ActivityForm({
         {step === 0 ? (
           <>
             <div className="details-grid">{basics.map(field)}</div>
+            {kind === "maintenance" && (
+              <fieldset
+                className="field choice-field"
+                disabled={busy}
+                aria-describedby={fieldError?.field === "areas" ? "activity-areas-error" : undefined}
+              >
+                <legend>What was worked on?</legend>
+                <div className="area-grid">
+                  {workAreaKeys.map((a, i) => (
+                    <label className="area-choice" key={a}>
+                      <input
+                        id={i ? undefined : "activity-areas"}
+                        type="checkbox"
+                        checked={areas.includes(a)}
+                        onChange={(e) => {
+                          setAreas(e.target.checked ? [...areas, a] : areas.filter((x) => x !== a));
+                          change("areas", "");
+                        }}
+                      />
+                      {WORK_AREAS[a]}
+                    </label>
+                  ))}
+                </div>
+                {fieldError?.field === "areas" && (
+                  <small className="field-error" id="activity-areas-error">
+                    {fieldError.message}
+                  </small>
+                )}
+              </fieldset>
+            )}
             {kind === "fuel" && selected && (
               <div className="inline-notice">
-                Current odometer: {selected.currentMileage?.toLocaleString()}{" "}
-                km. Record fill-ups in chronological order.
+                {late
+                  ? `A later fill-up, on ${reviewValue({ name: "", title: "", type: "date" }, new Date(new Date(selected.lastFillAt!).getTime() + 3 * 3600000).toISOString().slice(0, 10))}, is already recorded. This one will be placed before it and fuel economy worked out again.`
+                  : `Last recorded odometer: ${km(selected.currentMileage)}.`}
               </div>
             )}
           </>
@@ -725,6 +867,12 @@ export function ActivityForm({
                     </dd>
                   </div>
                 ))}
+              {areas.length > 0 && (
+                <div>
+                  <dt>Worked on</dt>
+                  <dd>{workAreaNames(areas)}</dd>
+                </div>
+              )}
             </dl>
             {parts.length > 0 && (
               <p className="small">

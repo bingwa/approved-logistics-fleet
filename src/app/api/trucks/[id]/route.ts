@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getAppSession } from '@/lib/session'
 import { Prisma } from '@prisma/client'
+import { fuelEconomy, serviceSchedule } from '@/lib/fleet-metrics'
+import { measureChain, openChain, saveChain, startProblem } from '@/lib/fuel-chain'
 import { duplicateVehicle, truckUpdateSchema, vehiclePhotoUrl, vehicleProblem } from '@/lib/truck-validation'
 
 export async function GET(
@@ -19,13 +21,11 @@ export async function GET(
         photo: { select: { updatedAt: true } },
         fuelRecords: {
           where: { voidedAt: null },
-          orderBy: { date: 'desc' },
-          take: 5
+          orderBy: { date: 'desc' }
         },
         maintenanceRecords: {
           where: { voidedAt: null },
           orderBy: { serviceDate: 'desc' },
-          take: 5,
           include: {
             spareParts: true
           }
@@ -45,7 +45,18 @@ export async function GET(
     }
 
     const { photo, ...details } = truck
-    return NextResponse.json({ truck: { ...details, photoUrl: vehiclePhotoUrl(id, photo) } })
+    // Figures come from the whole history, the same way the fuel and service pages work them out;
+    // the page itself lists only the latest few.
+    return NextResponse.json({
+      truck: {
+        ...details,
+        fuelRecords: truck.fuelRecords.slice(0, 5),
+        maintenanceRecords: truck.maintenanceRecords.slice(0, 5),
+        photoUrl: vehiclePhotoUrl(id, photo),
+      },
+      economy: fuelEconomy([truck], truck.fuelRecords).vehicles[0],
+      service: serviceSchedule([truck], truck.maintenanceRecords).vehicles[0],
+    })
   } catch (error) {
     console.error('Error fetching truck:', error)
     return NextResponse.json(
@@ -71,11 +82,25 @@ export async function PUT(
       return NextResponse.json({ error: vehicleProblem(parsed.error) }, { status: 400 })
     }
 
-    const { photo, ...details } = parsed.data
-    const truck = await prisma.truck.update({
-      where: { id },
-      data: { ...details, ...(photo ? { photo: { upsert: { create: { data: photo }, update: { data: photo } } } } : {}) },
-    })
+    const { photo, startingMileage, ...details } = parsed.data
+    const data = { ...details, ...(photo ? { photo: { upsert: { create: { data: photo }, update: { data: photo } } } } : {}) }
+    let truck
+    if (startingMileage === undefined) truck = await prisma.truck.update({ where: { id }, data })
+    else {
+      const saved = await prisma.$transaction(async tx => {
+        const stored = await openChain(tx, id)
+        if (stored) {
+          const start = { startingMileage, createdAt: stored.createdAt }
+          const problem = startProblem(start, stored.fills)
+          if (problem) return { problem }
+          const { rows, currentMileage } = measureChain(start, stored.fills)
+          await saveChain(tx, id, stored, rows, currentMileage)
+        }
+        return { truck: await tx.truck.update({ where: { id }, data: { ...data, startingMileage } }) }
+      })
+      if (saved.problem) return NextResponse.json({ error: saved.problem }, { status: 409 })
+      truck = saved.truck
+    }
     if (photo === null) await prisma.truckPhoto.deleteMany({ where: { truckId: id } })
 
     return NextResponse.json({ truck })

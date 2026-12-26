@@ -23,6 +23,7 @@ import { ActivityForm } from "./ActivityForm";
 import { VehicleForm } from "./VehicleForm";
 import { vehicleKindName } from "./VehicleArt";
 import { VehiclePicture } from "./VehiclePicture";
+import { workAreaNames } from "@/lib/work-areas";
 import { FormDialog } from "./FormDialog";
 import { VoidRecord } from "./VoidRecord";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -43,6 +44,7 @@ import {
   date,
   label,
   exportCsv,
+  fuelPlace,
   type RecordRow, toneOf, savedMessage, addLabel } from "./shared";
 import { toast } from "sonner";
 export type Kind = "vehicles" | "fuel" | "maintenance" | "compliance";
@@ -175,7 +177,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         r.model,
         r.chassisNumber,
         r.engineNumber,
-        r.fuelStation,
+        r.stationName,
         r.driverName,
         r.attendantName,
         r.route,
@@ -188,14 +190,6 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  // A fill can be voided only while no later fill on the same vehicle depends on it.
-  const isLatestFill = (r: RecordRow) =>
-    !records.some(
-      (o) =>
-        o.id !== r.id &&
-        (o.truckId || o.truck?.id) === (r.truckId || r.truck?.id) &&
-        new Date(String(o.date)).getTime() > new Date(String(r.date)).getTime(),
-    );
   const chosen = selected
     ? filtered.find((r) => r.id === selected)
     : filtered[0];
@@ -280,8 +274,12 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
             ["Filled on", date(chosen.date)],
             ["Volume", number(chosen.liters) + " L"],
             ["Price / litre", money(chosen.costPerLiter)],
+            ["Odometer", number(chosen.odometerReading) + " km"],
+            ["Driver", chosen.driverName],
+            ["Filled at", fuelPlace(chosen)],
+            ...(chosen.attendantName ? [["Issued by", chosen.attendantName] as [string, unknown]] : []),
             ["Route", chosen.route],
-            ["Attendant", chosen.attendantName],
+            ["Entered by", chosen.enteredByName],
             ["Fill type", chosen.fullTank ? "Full tank" : "Partial fill"],
             [
               "Efficiency",
@@ -294,6 +292,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           ? [
               ["Service date", date(chosen.serviceDate)],
               ["Service", label(chosen.serviceType)],
+              ["Worked on", workAreaNames(chosen.workAreas) || null],
+              ["Odometer", chosen.mileageAtService ? number(chosen.mileageAtService) + " km" : null],
               ["Vendor", chosen.vendorName],
               ["Labour", money(chosen.laborCost)],
               ["Parts", money(chosen.partsCost)],
@@ -436,30 +436,23 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                 )}
                 {kind !== "vehicles" && canManage && (
                   <div className="rail-manage">
-                    {kind === "fuel" && !isLatestFill(chosen) ? (
-                      <small>
-                        Only the latest fill-up for {chosen.truck?.registration} can be
-                        voided, because later fills depend on its odometer.
-                      </small>
-                    ) : (
-                      <VoidRecord
-                        kind={kind}
-                        id={chosen.id}
-                        label={
-                          kind === "fuel"
-                            ? "this fill-up"
-                            : kind === "maintenance"
-                              ? "this service record"
-                              : "this document"
-                        }
-                        onVoided={() => {
-                          setSelected(null);
-                          reload();
-                          coverage.reload();
-                          fleet.reload();
-                        }}
-                      />
-                    )}
+                    <VoidRecord
+                      kind={kind}
+                      id={chosen.id}
+                      label={
+                        kind === "fuel"
+                          ? "this fill-up"
+                          : kind === "maintenance"
+                            ? "this service record"
+                            : "this document"
+                      }
+                      onVoided={() => {
+                        setSelected(null);
+                        reload();
+                        coverage.reload();
+                        fleet.reload();
+                      }}
+                    />
                   </div>
                 )}
               </>
@@ -701,9 +694,9 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                                   {kind === "vehicles"
                                     ? [r.make, r.model, r.year].join(" ")
                                     : kind === "fuel"
-                                      ? r.attendantName
+                                      ? [r.driverName, r.source === "OWN_TANK" ? "Own tank" : r.stationName].filter(Boolean).join(" · ")
                                       : kind === "maintenance"
-                                        ? r.description
+                                        ? workAreaNames(r.workAreas) || r.description
                                         : label(r.documentType)}
                                 </small>
                               </>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fuelEconomy, serviceSchedule } from '@/lib/fleet-metrics'
+import { fuelEconomy, serviceDue, serviceSchedule } from '@/lib/fleet-metrics'
 
 const now = new Date('2026-12-06T09:00:00Z')
 const vehicles = [
@@ -43,6 +43,32 @@ describe('service schedule', () => {
     expect(rows.map((r) => [r.registration, r.state])).toEqual([['KCB 202M', 'OVERDUE'], ['KDA 001A', 'SCHEDULED']])
     expect(rows[0].daysToDue).toBeLessThan(0)
     expect(summary).toMatchObject({ overdue: 1, dueSoon: 0, unscheduled: 0, labour: 9000, parts: 3000 })
+  })
+
+  const one = (services: object[], vehicle = {}) =>
+    serviceSchedule([{ ...vehicles[0], ...vehicle }], services.map((s) => ({ truckId: 'a', ...s })) as never, now).vehicles[0]
+
+  it('is due by distance or date, whichever comes first', () => {
+    const service = { serviceDate: '2026-11-01', serviceType: 'SERVICE', mileageAtService: 100000, nextServiceDue: '2027-06-01' }
+    expect(one([service], { currentMileage: 104000, serviceIntervalKm: 10000 })).toMatchObject({ state: 'SCHEDULED', nextDueKm: 110000, kmToDue: 6000 })
+    expect(one([service], { currentMileage: 109200, serviceIntervalKm: 10000 })).toMatchObject({ state: 'DUE_SOON', kmToDue: 800 })
+    const late = one([service], { currentMileage: 110350, serviceIntervalKm: 10000 })
+    expect(late.state).toBe('OVERDUE')
+    expect(serviceDue(late)).toBe('350 km overdue')
+    // A reading named on the record beats the vehicle's usual interval.
+    expect(one([{ ...service, nextServiceMileage: 105000 }], { currentMileage: 104000, serviceIntervalKm: 10000 }).nextDueKm).toBe(105000)
+  })
+
+  it('lets a finished service close what was due, but not an unrelated repair', () => {
+    const due = { serviceDate: '2026-06-01', serviceType: 'SERVICE', nextServiceDue: '2026-09-01' }
+    expect(one([due, { serviceDate: '2026-11-01', serviceType: 'MAINTENANCE' }]).state).toBe('OVERDUE')
+    expect(one([due, { serviceDate: '2026-11-01', serviceType: 'SERVICE' }]).state).toBe('NO_SCHEDULE')
+  })
+
+  it('counts days in Kenya whatever the server clock says', () => {
+    // Midnight on 6 December in Nairobi is still the 5th in UTC.
+    const today = { serviceDate: '2026-11-01', nextServiceDue: '2026-12-05T21:00:00Z' }
+    expect(one([today])).toMatchObject({ state: 'DUE_SOON', daysToDue: 0 })
   })
 
   it('marks vehicles with no due date as unscheduled', () => {

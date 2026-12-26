@@ -38,7 +38,8 @@ const COLUMN_MAPPINGS = {
     'Total Cost': 'totalCost',
     'Distance': 'distanceCovered',
     'Efficiency': 'efficiencyKmpl',
-    'Attendant': 'attendantName',
+    'Filling Station': 'stationName',
+    'Issued By': 'attendantName',
     'Route': 'route'
   },
   compliance: {
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
     console.log('🔧 [API] Request body:', JSON.stringify(body, null, 2))
 
     // Build where condition - REMOVED RESTRICTIVE FILTERS
-    const whereCondition: any = {}
+    const whereCondition: any = { voidedAt: null }
     if (truckIds && truckIds.length > 0 && !truckIds.includes('all')) {
       whereCondition.truckId = { in: truckIds }
     }

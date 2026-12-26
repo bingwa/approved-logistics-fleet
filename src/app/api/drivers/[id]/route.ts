@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAppSession } from "@/lib/session";
 import prisma from "@/lib/prisma";
 import { driverInput, duplicateDriver } from "@/lib/driver-validation";
+import { recordAssignment } from "@/lib/driver-assignment";
 import { Prisma } from "@prisma/client";
 export async function PUT(
   request: NextRequest,
@@ -46,6 +47,8 @@ export async function PUT(
         });
       else if (updated.count && photo === null)
         await tx.driverPhoto.deleteMany({ where: { driverId: id } });
+      if (updated.count && profile.assignedTruckId !== undefined)
+        await recordAssignment(tx, id, profile.assignedTruckId);
       return updated;
     });
     if (!result.count)

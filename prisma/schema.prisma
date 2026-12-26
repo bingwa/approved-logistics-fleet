@@ -16,6 +16,10 @@ model Truck {
   model               String
   year                Int
   currentMileage      Int
+  // The odometer when the vehicle was added: the first fill-up is measured from it.
+  startingMileage     Int
+  tankCapacity        Int?
+  serviceIntervalKm   Int?
   status              TruckStatus          @default(ACTIVE)
   vehicleType         VehicleType          @default(TRUCK)
   chassisNumber       String?              @unique
@@ -28,6 +32,7 @@ model Truck {
   maintenanceRecords  MaintenanceRecord[]
   notifications       Notification[]
   spareParts          SparePart[]
+  assignments         DriverAssignment[]
 
   @@map("trucks")
 }
@@ -47,7 +52,12 @@ model FuelRecord {
   fullTank          Boolean  @default(false)
   efficiencyDistance Int?
   efficiencyLiters  Float?
-  attendantName     String
+  source            FuelSource @default(STATION)
+  stationName       String?
+  // Who issued the fuel, when it came from the fleet's own tank.
+  attendantName     String?
+  driverId          String?
+  enteredById       String?
   receiptNumber     String?
   receiptUrl        String?
   voidedAt           DateTime?
@@ -56,9 +66,12 @@ model FuelRecord {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   
-  // Only truck relation - NO user relation
   truck             Truck    @relation(fields: [truckId], references: [id])
-  
+  driver            DriverProfile? @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  enteredBy         User?    @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+
+  @@index([truckId, date])
+  @@index([driverId, date])
   @@map("fuel_records")
 }
 
@@ -76,6 +89,8 @@ model MaintenanceRecord {
   technicianName      String?
   mileageAtService    Int?
   nextServiceDue      DateTime?
+  nextServiceMileage  Int?
+  workAreas           WorkArea[]
   routeTaken          String?
   receiptUrl          String?
   status              MaintenanceStatus @default(SCHEDULED)
@@ -227,6 +242,7 @@ model VerificationToken {
 
 model User {
   driverProfile DriverProfile?
+  fuelRecords FuelRecord[]
   uiPreferences Json?
   id                      String                  @id @default(cuid())
   email                   String                  @unique
@@ -331,6 +347,25 @@ enum TruckStatus {
   DECOMMISSIONED
 }
 
+enum FuelSource {
+  STATION
+  OWN_TANK
+}
+
+enum WorkArea {
+  OIL_FILTERS
+  ENGINE
+  BRAKES
+  TYRES
+  SUSPENSION
+  STEERING
+  CLUTCH_GEARBOX
+  COOLING
+  ELECTRICAL
+  BODY
+  OTHER
+}
+
 enum ServiceType {
   MAINTENANCE
   SERVICE
@@ -387,6 +422,8 @@ model FleetProfile {
   email              String?
   registrationNumber String?
   kraPin             String?
+  // Most fleets fill up at stations. Only those with a tank of their own are asked about it.
+  ownFuelTank        Boolean         @default(false)
   setupStep          Int             @default(0)
   setupDeferredAt    DateTime?
   setupCompletedAt   DateTime?
@@ -467,6 +504,8 @@ model DriverProfile {
  licenseNumber String @unique
  kraPin String? @unique
  photo DriverPhoto?
+ fuelRecords FuelRecord[]
+ assignments DriverAssignment[]
  licenseClass String
  licenseExpiry DateTime
  status String @default("AVAILABLE")
@@ -480,4 +519,19 @@ model DriverProfile {
  assignedTruck Truck? @relation(fields: [assignedTruckId], references: [id], onDelete: SetNull)
  @@index([assignedTruckId])
  @@map("driver_profiles")
+}
+
+// Who had which vehicle, and when. An open row (no end) is the current assignment.
+model DriverAssignment {
+  id        String        @id @default(cuid())
+  driverId  String
+  truckId   String
+  startedAt DateTime      @default(now())
+  endedAt   DateTime?
+  driver    DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  truck     Truck         @relation(fields: [truckId], references: [id], onDelete: Cascade)
+
+  @@index([driverId, startedAt])
+  @@index([truckId, startedAt])
+  @@map("driver_assignments")
 }

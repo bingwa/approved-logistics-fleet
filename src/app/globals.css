@@ -4284,6 +4284,42 @@ html[data-motion="reduced"] *::after {
 .vehicle-art[data-size="lg"] {
   width: 190px;
 }
+/* Several can apply at once, so these are small tick boxes rather than one-of choices. */
+.area-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.field .area-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.field .area-choice:has(input:checked) {
+  border-color: var(--action-border);
+  background: var(--action-tint);
+}
+.field .area-choice:has(input:focus-visible) {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.field .area-choice input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--action);
+}
 /* A photo takes the drawing's place at the same width, cropped to one shape so lists stay even. */
 .vehicle-photo img {
   display: block;

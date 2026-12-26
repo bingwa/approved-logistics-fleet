@@ -11,6 +11,7 @@ export type FleetProfile = {
   email: string | null;
   registrationNumber: string | null;
   kraPin: string | null;
+  ownFuelTank: boolean;
   setupStep: number;
   setupDeferredAt: string | null;
   setupCompletedAt: string | null;
@@ -124,6 +125,13 @@ export function FleetProfileForm({
         </div>
         {problem("operation")}
       </fieldset>
+      <label className="check-row">
+        <input type="checkbox" name="ownFuelTank" defaultChecked={fleet?.ownFuelTank} />
+        <span>
+          <strong>We keep our own fuel tank</strong>
+          <small>Leave this off if your vehicles only fill up at filling stations.</small>
+        </span>
+      </label>
       <h3 className="onb-subhead">
         Contact and registration <span className="optional-tag">Optional</span>
       </h3>

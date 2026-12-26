@@ -32,6 +32,12 @@ export async function GET() {
         year: true,
         chassisNumber: true,
         engineNumber: true,
+        startingMileage: true,
+        tankCapacity: true,
+        serviceIntervalKm: true,
+        createdAt: true,
+        // The latest fill-up, so the form can tell a late receipt from the next one.
+        fuelRecords: { where: { voidedAt: null }, orderBy: { date: 'desc' }, take: 1, select: { date: true } },
         photo: { select: { updatedAt: true } }
       },
       orderBy: { registration: 'asc' }
@@ -42,7 +48,7 @@ export async function GET() {
     // Return proper structure
     return NextResponse.json({
       // The photo's own address, new whenever it changes; the picture is fetched separately.
-      trucks: trucks.map(({ photo, ...truck }) => ({ ...truck, photoUrl: vehiclePhotoUrl(truck.id, photo) })),
+      trucks: trucks.map(({ photo, fuelRecords, ...truck }) => ({ ...truck, lastFillAt: fuelRecords?.[0]?.date, photoUrl: vehiclePhotoUrl(truck.id, photo) })),
       count: trucks.length
     })
 
@@ -77,6 +83,7 @@ export async function POST(request: NextRequest) {
     const truck = await prisma.truck.create({
       data: {
         ...details,
+        startingMileage: details.currentMileage,
         ...(photo ? { photo: { create: { data: photo } } } : {}),
         status: 'ACTIVE'
       },
