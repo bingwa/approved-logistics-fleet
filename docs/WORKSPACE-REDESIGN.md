@@ -13,7 +13,7 @@ The m-fleet visual identity uses navy, blue, subtle translucent surfaces, consis
 
 ## Validation on isolated local PostgreSQL
 
-- 61 tests passed using `MFLEET_DATABASE_TESTS=1`, including real database authentication, fuel, notification, driver and settings tests. Tests require 127.0.0.1:55432/mfleet_dev.
+- 61 tests passed using `MFLEET_DATABASE_TESTS=1`, including real database authentication, fuel, notification, driver and settings tests. Tests require 127.0.0.1:45432/mfleet_dev.
 - `npm run build` passed. Focused lint of redesigned components and APIs passed; this does not claim the legacy repository-wide lint backlog is resolved.
 - Browser checked sign-in photography, notification read/clear/undo and exact compliance record navigation, driver creation and saved profile, persisted density settings, and phone-width dashboard and activity wizard.
 - Local schema was synchronized with Prisma db push. The new migration is provided but has not been exercised against a hosted production database.

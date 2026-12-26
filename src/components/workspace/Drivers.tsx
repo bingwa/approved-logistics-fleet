@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Stepper } from "./Stepper";
 import { FormDialog } from "./FormDialog";
 import { complianceState } from "@/lib/compliance";
+import { LICENCE_CLASSES } from "@/lib/licence-classes";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -11,7 +12,6 @@ import {
   Search,
   ArrowUpRight,
   ArrowLeft,
-  Truck,
   Phone,
   ShieldCheck,
   Check,
@@ -27,14 +27,9 @@ import {
   label,
 } from "./shared";
 import { toast } from "sonner";
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
+import { DriverAvatar, DriverPhotoField } from "./DriverPhoto";
+import { VehicleArt } from "./VehicleArt";
+import { isPersonalKraPin, PERSONAL_PIN_HELP } from "@/lib/kra-pin";
 // A driving licence is a compliance document too: show its state, not just its date.
 function LicenceLine({ driver }: { driver: Driver }) {
   const { status, daysToExpiry } = complianceState(new Date(driver.licenseExpiry));
@@ -56,19 +51,13 @@ function LicenceLine({ driver }: { driver: Driver }) {
     </div>
   );
 }
-// Kenyan driving licence categories (NTSA), grouped by vehicle family.
-const LICENCE_CLASSES: Array<[string, string[]]> = [
-  ["Motorcycles", ["A1", "A2", "A3"]],
-  ["Light vehicles", ["B1", "B2", "B3"]],
-  ["Trucks", ["C1", "C", "CE"]],
-  ["Public service vehicles", ["D1", "D2", "D3"]],
-  ["Special categories", ["E", "F", "G"]],
-];
 type Driver = {
   id: string;
   fullName: string;
   phone: string;
   email?: string | null;
+  kraPin?: string | null;
+  photoUrl?: string | null;
   licenseNumber: string;
   licenseClass: string;
   licenseExpiry: string;
@@ -83,6 +72,7 @@ type Driver = {
     registration: string;
     make: string;
     model: string;
+    vehicleType: string;
   } | null;
 };
 type Directory = {
@@ -114,8 +104,12 @@ function DriverEditor({
   const [step, setStep] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  // Undefined until it is changed, so saving other details leaves the stored photo alone.
+  const [photo, setPhoto] = useState<string | null | undefined>(undefined);
+  const shownPhoto = photo === undefined ? driver?.photoUrl || null : photo;
   const [v, setV] = useState<Record<string, string>>({
     fullName: driver?.fullName || "",
+    kraPin: driver?.kraPin || "",
     phone: driver?.phone || "",
     email: driver?.email || "",
     licenseNumber: driver?.licenseNumber || "",
@@ -133,6 +127,7 @@ function DriverEditor({
       ? [
           ["fullName", "Full name", "text", true],
           ["phone", "Phone number", "tel", true],
+          ["kraPin", "KRA PIN", "text", true],
           ["email", "Email address", "email", false],
           ["emergencyName", "Emergency contact", "text", false],
           ["emergencyPhone", "Emergency phone", "tel", false],
@@ -163,6 +158,10 @@ function DriverEditor({
         setError("Enter a full name and a valid phone number.");
         return;
       }
+      if (step === 0 && !isPersonalKraPin(v.kraPin.trim().toUpperCase())) {
+        setError(PERSONAL_PIN_HELP + ".");
+        return;
+      }
       setStep(step + 1);
       return;
     }
@@ -176,6 +175,7 @@ function DriverEditor({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...v,
+            photo,
             assignedTruckId: v.assignedTruckId || null,
             userId: v.userId || null,
             licenseExpiry: new Date(
@@ -207,6 +207,17 @@ function DriverEditor({
       <div className="wizard-body">
         {step < 2 ? (
           <>
+            {step === 0 && (
+              <DriverPhotoField
+                value={shownPhoto}
+                name={v.fullName}
+                disabled={busy}
+                onChange={(next) => {
+                  setPhoto(next);
+                  onDirtyChange?.(true);
+                }}
+              />
+            )}
             <div className="form-grid">
               {fields.map(([key, title, type, required]) => (
                 <div className="field" key={String(key)}>
@@ -243,6 +254,8 @@ function DriverEditor({
                     disabled={busy}
                     id={"driver-" + key}
                     value={v[String(key)]}
+                    placeholder={key === "kraPin" ? "A012345678Z" : undefined}
+                    autoCapitalize={key === "kraPin" ? "characters" : undefined}
                     onChange={(e) =>
                       setV({ ...v, [String(key)]: e.target.value })
                     }
@@ -331,13 +344,19 @@ function DriverEditor({
         ) : (
           <>
             <div className="review-heading">
-              <span className="detail-icon">
-                <ShieldCheck size={20} />
-              </span>
+              {shownPhoto ? (
+                <DriverAvatar name={v.fullName} photoUrl={shownPhoto} />
+              ) : (
+                <span className="detail-icon">
+                  <ShieldCheck size={20} />
+                </span>
+              )}
               <div>
                 <h3>Review driver profile</h3>
                 <p className="muted small">
-                  Confirm contact, licence and assignment details.
+                  {shownPhoto
+                    ? "Confirm contact, licence and assignment details."
+                    : "No photo yet. Go back to add one, or save and add it later."}
                 </p>
               </div>
             </div>
@@ -351,6 +370,7 @@ function DriverEditor({
                         {
                           fullName: "Full name",
                           phone: "Phone",
+                          kraPin: "KRA PIN",
                           email: "Email",
                           licenseNumber: "Licence number",
                           licenseClass: "Licence class",
@@ -470,23 +490,27 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
           <div className="content-grid">
             <section className="panel">
               <div className="profile-banner">
-                <span className="driver-avatar">
-                  {selected.fullName
-                    .split(" ")
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join("")}
-                </span>
+                <DriverAvatar name={selected.fullName} photoUrl={selected.photoUrl} />
                 <div>
                   <h2>{selected.fullName}</h2>
                   <p className="muted">Driver profile</p>
                   <Status value={selected.status} />
                 </div>
               </div>
+              {data.canManage && (!selected.photoUrl || !selected.kraPin) && (
+                <p className="inline-notice profile-missing">
+                  Still needed:{" "}
+                  {[!selected.photoUrl && "photo", !selected.kraPin && "KRA PIN"].filter(Boolean).join(" and ")}.{" "}
+                  <button type="button" className="text-action" onClick={() => setEditing(selected)}>
+                    Add now
+                  </button>
+                </p>
+              )}
               <dl className="review-grid">
                 {[
                   ["Phone", selected.phone],
                   ["Email", selected.email],
+                  ["KRA PIN", selected.kraPin],
                   ["Licence number", selected.licenseNumber],
                   ["Licence class", selected.licenseClass],
                   ["Licence expiry", date(selected.licenseExpiry)],
@@ -516,10 +540,10 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
               <section className="panel">
                 <div className="panel-heading">
                   <h2>Vehicle assignment</h2>
-                  <Truck size={20} />
                 </div>
                 {selected.assignedTruck ? (
                   <>
+                    <VehicleArt type={selected.assignedTruck.vehicleType} size="md" />
                     <h3>
                       <span className="plate">{selected.assignedTruck.registration}</span>
                     </h3>
@@ -586,9 +610,7 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                   key={d.id}
                 >
                   <div className="driver-card-top">
-                    <span className="driver-avatar" aria-hidden="true">
-                      {initials(d.fullName)}
-                    </span>
+                    <DriverAvatar name={d.fullName} photoUrl={d.photoUrl} />
                     <Status value={d.status} />
                   </div>
                   <h2>{d.fullName}</h2>
@@ -599,7 +621,10 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                   <LicenceLine driver={d} />
                   <footer>
                     {d.assignedTruck ? (
-                      <span className="plate">{d.assignedTruck.registration}</span>
+                      <span className="with-art">
+                        <VehicleArt type={d.assignedTruck.vehicleType} />
+                        <span className="plate">{d.assignedTruck.registration}</span>
+                      </span>
                     ) : (
                       <span>No vehicle assigned</span>
                     )}
@@ -617,7 +642,7 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                     <Plus size={20} />
                   </span>
                   <strong>Add a driver</strong>
-                  <small>Contacts, licence and the vehicle they drive</small>
+                  <small>Photo, contacts, licence and the vehicle they drive</small>
                 </button>
               )}
             </div>

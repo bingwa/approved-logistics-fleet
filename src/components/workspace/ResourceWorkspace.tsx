@@ -21,6 +21,8 @@ import {
 import { ActivityForm } from "./ActivityForm";
 
 import { VehicleForm } from "./VehicleForm";
+import { vehicleKindName } from "./VehicleArt";
+import { VehiclePicture } from "./VehiclePicture";
 import { FormDialog } from "./FormDialog";
 import { VoidRecord } from "./VoidRecord";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -171,6 +173,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         r.truck?.registration,
         r.make,
         r.model,
+        r.chassisNumber,
+        r.engineNumber,
         r.fuelStation,
         r.driverName,
         r.attendantName,
@@ -211,7 +215,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     return kind === "vehicles"
       ? [
           r.registration,
-          r.vehicleType === "MATATU" ? "Matatu" : "Truck",
+          vehicleKindName(r.vehicleType),
           number(r.currentMileage) + " km",
           label(r.status),
           label(coverageOf.get(r.id)?.status || "Not recorded"),
@@ -264,10 +268,12 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     ? []
     : kind === "vehicles"
       ? [
-          ["Type", chosen.vehicleType === "MATATU" ? "Matatu" : "Truck"],
+          ["Type", vehicleKindName(chosen.vehicleType)],
           ["Make & model", [chosen.make, chosen.model].join(" ")],
           ["Year", chosen.year],
           ["Odometer", number(chosen.currentMileage) + " km"],
+          ["Chassis number", chosen.chassisNumber],
+          ["Engine number", chosen.engineNumber],
         ]
       : kind === "fuel"
         ? [
@@ -310,6 +316,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   </span>
                   <Status value={state(chosen)} />
                 </div>
+                {kind === "vehicles" && <VehiclePicture type={chosen.vehicleType} photoUrl={chosen.photoUrl} size="md" />}
                 <h2 className="detail-title">
                   <span className="plate plate-lg">
                     {chosen.registration || chosen.truck?.registration}
@@ -527,11 +534,11 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           <section className="panel">
             <div className="metric-hero">
               <div>
-                <p className="muted small">Vehicles legally covered</p>
+                <p className="muted small">Vehicles that can legally work today</p>
                 <div className="amount">
                   {coverage.loading || coverage.error || !coverage.data?.summary
                     ? "—"
-                    : coverage.data?.summary.covered + " of " + coverage.data?.summary.total}
+                    : coverage.data.summary.total - coverage.data.summary.notCovered + " of " + coverage.data.summary.total}
                 </div>
                 <p className="caption">
                   Every required document on file and in date ·{" "}
@@ -687,6 +694,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                             {i === 0 ? (
                               <>
                                 <strong>
+                                  {kind === "vehicles" && <VehiclePicture type={r.vehicleType} photoUrl={r.photoUrl} />}
                                   <span className="plate">{String(v ?? "—")}</span>
                                 </strong>
                                 <small>

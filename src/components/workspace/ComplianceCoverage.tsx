@@ -1,4 +1,5 @@
 "use client";
+import { VehicleArt } from "./VehicleArt";
 import { useEffect, useRef, useState } from "react";
 import { Plus, RotateCw } from "lucide-react";
 import {
@@ -71,7 +72,7 @@ export function ComplianceCoverage({
     (v) => show === "all" || v.status === show,
   );
   return (
-    <section className="panel coverage" aria-labelledby="coverage-title">
+    <section className="panel coverage" data-tour="matrix" aria-labelledby="coverage-title">
       <div className="panel-heading">
         <h2 id="coverage-title">Vehicle coverage</h2>
         <select
@@ -135,6 +136,7 @@ export function ComplianceCoverage({
                       >
                         <th scope="row">
                           <strong>
+                            <VehicleArt type={v.vehicleType} />
                             <span className="plate">{v.registration}</span>
                           </strong>
                           <small>{[v.make, v.model].join(" ")}</small>

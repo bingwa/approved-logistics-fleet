@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { writeFileSync, mkdirSync } from 'node:fs'
 
 const url = new URL(process.env.DATABASE_URL)
-if (url.hostname !== '127.0.0.1' || url.port !== '55432' || url.pathname !== '/mfleet_dev') {
+if (url.hostname !== '127.0.0.1' || url.port !== '45432' || url.pathname !== '/mfleet_dev') {
   throw new Error('This seed only supports the isolated local m-fleet database')
 }
 const db = new PrismaClient()

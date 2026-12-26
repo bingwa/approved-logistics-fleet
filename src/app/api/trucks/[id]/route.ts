@@ -2,7 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getAppSession } from '@/lib/session'
-import { truckUpdateSchema } from '@/lib/truck-validation'
+import { Prisma } from '@prisma/client'
+import { duplicateVehicle, truckUpdateSchema, vehiclePhotoUrl, vehicleProblem } from '@/lib/truck-validation'
 
 export async function GET(
   request: NextRequest,
@@ -15,6 +16,7 @@ export async function GET(
     const truck = await prisma.truck.findUnique({
       where: { id },
       include: {
+        photo: { select: { updatedAt: true } },
         fuelRecords: {
           where: { voidedAt: null },
           orderBy: { date: 'desc' },
@@ -42,7 +44,8 @@ export async function GET(
       )
     }
 
-    return NextResponse.json({ truck })
+    const { photo, ...details } = truck
+    return NextResponse.json({ truck: { ...details, photoUrl: vehiclePhotoUrl(id, photo) } })
   } catch (error) {
     console.error('Error fetching truck:', error)
     return NextResponse.json(
@@ -65,16 +68,20 @@ export async function PUT(
     const { id } = await params
     const parsed = truckUpdateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Some vehicle details are missing or not valid. Check the form and try again.' }, { status: 400 })
+      return NextResponse.json({ error: vehicleProblem(parsed.error) }, { status: 400 })
     }
 
+    const { photo, ...details } = parsed.data
     const truck = await prisma.truck.update({
       where: { id },
-      data: parsed.data,
+      data: { ...details, ...(photo ? { photo: { upsert: { create: { data: photo }, update: { data: photo } } } } : {}) },
     })
+    if (photo === null) await prisma.truckPhoto.deleteMany({ where: { truckId: id } })
 
     return NextResponse.json({ truck })
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+      return NextResponse.json({ error: duplicateVehicle(error) }, { status: 409 })
     console.error('Error updating truck:', error)
     return NextResponse.json(
       { error: 'Your changes to this vehicle were not saved. Please try again.' },

@@ -31,7 +31,7 @@ database. Configure DATABASE_URL and DIRECT_URL locally, NEXTAUTH_URL to the loc
 origin, and a newly generated NEXTAUTH_SECRET. Configure CRON_SECRET separately
 only if testing scheduled checks. Never copy production database credentials.
 
-Review existing migrations before explicitly running npm run migrate:deploy
+Review existing migrations before explicitly running npm run db:deploy
 against the disposable database. Do not use the existing seed for a real pilot:
 it contains public demo accounts. Database integration and browser login must be
 verified separately from unit tests.

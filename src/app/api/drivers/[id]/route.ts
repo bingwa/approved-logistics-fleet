@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppSession } from "@/lib/session";
 import prisma from "@/lib/prisma";
-import { driverInput } from "@/lib/driver-validation";
+import { driverInput, duplicateDriver } from "@/lib/driver-validation";
+import { Prisma } from "@prisma/client";
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -34,9 +35,18 @@ export async function PUT(
         { status: 400 },
       );
     const { id } = await params;
-    const result = await prisma.driverProfile.updateMany({
-      where: { id },
-      data: parsed.data,
+    const { photo, ...profile } = parsed.data;
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.driverProfile.updateMany({ where: { id }, data: profile });
+      if (updated.count && photo)
+        await tx.driverPhoto.upsert({
+          where: { driverId: id },
+          create: { driverId: id, data: photo },
+          update: { data: photo },
+        });
+      else if (updated.count && photo === null)
+        await tx.driverPhoto.deleteMany({ where: { driverId: id } });
+      return updated;
     });
     if (!result.count)
       return NextResponse.json(
@@ -44,11 +54,13 @@ export async function PUT(
         { status: 404 },
       );
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
+      return NextResponse.json({ error: duplicateDriver(e) }, { status: 409 });
     return NextResponse.json(
       {
         error:
-          "Could not save. Check that the licence is unique and the assignment still exists.",
+          "Could not save. Check that the assigned vehicle still exists and try again.",
       },
       { status: 409 },
     );

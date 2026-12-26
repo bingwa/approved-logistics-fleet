@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   Fuel,
+  Pencil,
   Plus,
   RotateCw,
   ShieldCheck,
@@ -19,6 +20,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { vehicleKindName } from "./VehicleArt";
+import { VehiclePicture } from "./VehiclePicture";
+import { VehicleForm } from "./VehicleForm";
+import { DriverAvatar } from "./DriverPhoto";
 import { DOCUMENT_LABELS, type CoverageCell } from "@/lib/compliance";
 import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
 import { ActivityForm } from "./ActivityForm";
@@ -32,7 +37,8 @@ type Detail = RecordRow & {
   fuelRecords: RecordRow[];
   maintenanceRecords: (RecordRow & { spareParts?: Part[] })[];
 };
-type DriverRow = { id: string; fullName: string; phone: string; licenseExpiry: string; status: string; assignedTruckId?: string | null };
+type DriverRow = {
+  photoUrl?: string | null; id: string; fullName: string; phone: string; licenseExpiry: string; status: string; assignedTruckId?: string | null };
 type Kind = "fuel" | "maintenance" | "compliance";
 
 const days = (n: number) => Math.abs(n) + (Math.abs(n) === 1 ? " day" : " days");
@@ -63,6 +69,8 @@ export function VehicleProfile({ id }: { id: string }) {
   const drivers = useData<{ drivers: DriverRow[] }>("/api/drivers");
   const [form, setForm] = useState<{ kind: Kind; type?: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const canManage = ["ADMIN", "MANAGER"].includes(session?.user.role || "");
+  const [editing, setEditing] = useState(false);
   const v = truck.data?.truck;
   const header = (
     <PageHeader
@@ -70,6 +78,12 @@ export function VehicleProfile({ id }: { id: string }) {
       subtitle={v ? `${v.registration} · ${[v.make, v.model].join(" ")}` : "Vehicle profile"}
       actions={
         <>
+          {canManage && v && (
+            <button className="secondary-action" onClick={() => setEditing(true)} aria-label={"Edit " + v.registration}>
+              <Pencil size={15} aria-hidden="true" />
+              <span className="action-label">Edit</span>
+            </button>
+          )}
           {canAdd && v && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -146,6 +160,7 @@ export function VehicleProfile({ id }: { id: string }) {
       {header}
       <section className="panel vehicle-identity" aria-label="Vehicle summary">
         <div className="identity-plate">
+          <VehiclePicture type={v.vehicleType} photoUrl={v.photoUrl} size="lg" label={v.photoUrl ? `Photo of ${v.registration}` : vehicleKindName(v.vehicleType)} />
           <span className="plate plate-xl">{v.registration}</span>
           <div className="identity-status">
             <Status value={v.status || "ACTIVE"} />
@@ -155,7 +170,7 @@ export function VehicleProfile({ id }: { id: string }) {
         <dl className="identity-facts">
           <div>
             <dt>Type</dt>
-            <dd>{v.vehicleType === "MATATU" ? "Matatu" : "Truck"}</dd>
+            <dd>{vehicleKindName(v.vehicleType)}</dd>
           </div>
           <div>
             <dt>Make & model</dt>
@@ -168,6 +183,14 @@ export function VehicleProfile({ id }: { id: string }) {
           <div>
             <dt>Odometer</dt>
             <dd>{number(v.currentMileage)} km</dd>
+          </div>
+          <div>
+            <dt>Chassis number</dt>
+            <dd>{v.chassisNumber || "Not recorded"}</dd>
+          </div>
+          <div>
+            <dt>Engine number</dt>
+            <dd>{v.engineNumber || "Not recorded"}</dd>
           </div>
           <div>
             <dt>Fuel economy</dt>
@@ -291,9 +314,7 @@ export function VehicleProfile({ id }: { id: string }) {
               {crew.map((d) => (
                 <li key={d.id}>
                   <Link href={"/drivers/" + d.id} className="profile-driver">
-                    <span className="avatar" aria-hidden="true">
-                      <UserRound size={16} />
-                    </span>
+                    <DriverAvatar name={d.fullName} photoUrl={d.photoUrl} small />
                     <span>
                       <strong>{d.fullName}</strong>
                       <small>
@@ -336,6 +357,28 @@ export function VehicleProfile({ id }: { id: string }) {
             />
           )
         }
+      </FormDialog>
+      <FormDialog
+        open={editing}
+        onClose={() => setEditing(false)}
+        busy={saving}
+        noun="change"
+        title={"Edit " + v.registration}
+        description="Correct the details, add a photo, or take the vehicle off the road."
+      >
+        {(markDirty) => (
+          <VehicleForm
+            vehicle={v}
+            onBusyChange={setSaving}
+            onDirtyChange={markDirty}
+            onSuccess={() => {
+              setEditing(false);
+              truck.reload();
+              coverage.reload();
+              toast.success("Vehicle updated");
+            }}
+          />
+        )}
       </FormDialog>
     </>
   );

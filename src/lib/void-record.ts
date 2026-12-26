@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import prisma from '@/lib/prisma'
 import { getAppSession } from '@/lib/session'
-import { withSerializableRetry } from '@/lib/serializable'
+import { lockVehicle } from '@/lib/vehicle-lock'
 
 export type VoidKind = 'fuel' | 'maintenance' | 'compliance'
 
@@ -25,7 +25,9 @@ export async function voidRecord(request: NextRequest, kind: VoidKind, id: strin
     const stamp = { voidedAt: new Date(), voidReason: parsed.data.reason, voidedById: session.user.id }
 
     if (kind === 'fuel') {
-      await withSerializableRetry(() => prisma.$transaction(async (tx) => {
+      await prisma.$transaction(async (tx) => {
+        const target = await tx.fuelRecord.findUnique({ where: { id }, select: { truckId: true } })
+        if (target) await lockVehicle(tx, target.truckId)
         const record = await tx.fuelRecord.findUnique({ where: { id } })
         if (!record || record.voidedAt) throw new VoidConflict('This fill-up was not found or is already void')
         // Every fill's odometer anchors the next one, so only the latest fill can be undone.
@@ -41,7 +43,7 @@ export async function voidRecord(request: NextRequest, kind: VoidKind, id: strin
         })
         if (rolled.count !== 1) throw new VoidConflict('The vehicle odometer changed since this fill-up. Refresh and try again')
         await tx.fuelRecord.update({ where: { id }, data: stamp })
-      }, { isolationLevel: 'Serializable' }))
+      })
     } else if (kind === 'maintenance') {
       const res = await prisma.maintenanceRecord.updateMany({ where: { id, voidedAt: null }, data: stamp })
       if (!res.count) throw new VoidConflict('This service record was not found or is already void')

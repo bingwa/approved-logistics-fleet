@@ -1,4 +1,5 @@
 "use client";
+import { DOCUMENT_LABELS, type RequiredDocument } from "@/lib/compliance";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -26,7 +27,9 @@ export const date = (v: unknown) =>
         timeZone: "Africa/Nairobi",
       })
     : "Not recorded";
+// Documents carry their proper names (NTSA inspection, TGL licence); other codes read as words.
 export const label = (v: unknown) =>
+  DOCUMENT_LABELS[v as RequiredDocument] ||
   String(v || "Not recorded")
     .replaceAll("_", " ")
     .toLowerCase()
@@ -34,7 +37,8 @@ export const label = (v: unknown) =>
 export async function read<T>(url: string): Promise<T> {
   const res = await fetch(url, {
     cache: "no-store",
-    signal: AbortSignal.timeout(30000),
+    // In development the first request to a route waits for it to compile, which can pass 30s.
+    signal: AbortSignal.timeout(process.env.NODE_ENV === "development" ? 120000 : 30000),
   });
   if (res.status === 401) {
     window.location.assign("/auth/signin");
@@ -228,6 +232,9 @@ export type RecordRow = {
   issuingAuthority?: string;
   status?: string;
   vehicleType?: "TRUCK" | "MATATU";
+  chassisNumber?: string | null;
+  engineNumber?: string | null;
+  photoUrl?: string | null;
   truckId?: string;
   current?: boolean;
   notes?: string;

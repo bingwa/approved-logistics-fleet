@@ -12,15 +12,12 @@ import { PATCH as notificationAction } from "@/app/api/notifications/route";
 import { GET as settings, PUT as saveSettings } from "@/app/api/settings/route";
 import { GET as drivers, POST as createDriver } from "@/app/api/drivers/route";
 import { PUT as editDriver } from "@/app/api/drivers/[id]/route";
+import { GET as driverPhoto } from "@/app/api/drivers/[id]/photo/route";
 const enabled = process.env.MFLEET_DATABASE_TESTS === "1";
 if (enabled) {
   const u = new URL(process.env.DATABASE_URL!);
-  if (
-    u.hostname !== "127.0.0.1" ||
-    u.port !== "55432" ||
-    u.pathname !== "/mfleet_dev"
-  )
-    throw new Error("Isolated local database required");
+  if (u.pathname !== "/mfleet_test")
+    throw new Error("Database tests run only against the mfleet_test database");
 }
 const id = "workspace-test-" + randomUUID(),
   other = id + "-other";
@@ -31,7 +28,11 @@ const req = (body: unknown) =>
   });
 let alertId = "",
   driverId = "";
+// The smallest thing that is still a JPEG, as the browser sends it.
+const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff]).toString("base64");
+const pin = "A" + String(Date.now()).slice(-9) + "Z";
 const profile = {
+  kraPin: pin.toLowerCase(),
   fullName: "Synthetic Driver",
   phone: "0700000000",
   licenseNumber: id,
@@ -189,6 +190,44 @@ describe.skipIf(!enabled)("workspace persistence and access boundaries", () => {
     ).toBe(403);
     state.id = id;
     state.role = "ADMIN";
+  });
+  it("requires a valid, unused KRA PIN", async () => {
+    const withPin = (kraPin: unknown) => ({ ...profile, userId: null, licenseNumber: id + "-pin", kraPin });
+    for (const bad of [undefined, "", "P051234567X", "A12345678Z"])
+      expect((await createDriver(req(withPin(bad)))).status).toBe(400);
+    const taken = await createDriver(req(withPin(pin)));
+    expect(taken.status).toBe(409);
+    expect((await taken.json()).error).toContain("KRA PIN");
+    expect((await prisma.driverProfile.findUniqueOrThrow({ where: { id: driverId } })).kraPin).toBe(pin);
+  });
+  it("keeps a driver photo private, and changes it only when asked", async () => {
+    const at = { params: Promise.resolve({ id: driverId }) };
+    const edit = (photo?: unknown) => editDriver(req({ ...profile, photo }), at);
+    const view = () => driverPhoto(req({}), at);
+    const url = async () => (await (await drivers()).json()).drivers.find((d: { id: string }) => d.id === driverId).photoUrl;
+    expect((await view()).status).toBe(404);
+    expect(await url()).toBeNull();
+    expect((await edit("data:image/svg+xml;base64,PHN2Zz4=")).status).toBe(400);
+    expect((await edit("data:image/jpeg;base64,PHNjcmlwdD4=")).status).toBe(400);
+    expect((await edit(jpeg)).status).toBe(200);
+    const shown = await view();
+    expect(shown.headers.get("Content-Type")).toBe("image/jpeg");
+    expect("data:image/jpeg;base64," + Buffer.from(await shown.arrayBuffer()).toString("base64")).toBe(jpeg);
+    expect(await url()).toContain("/photo?v=");
+    // Saving other details leaves it alone.
+    expect((await edit()).status).toBe(200);
+    expect((await view()).status).toBe(200);
+    try {
+      state.role = "DRIVER";
+      expect((await view()).status).toBe(404);
+      state.id = other;
+      expect((await view()).status).toBe(200);
+    } finally {
+      state.id = id;
+      state.role = "ADMIN";
+    }
+    expect((await edit(null)).status).toBe(200);
+    expect((await view()).status).toBe(404);
   });
   it("rejects linking non-driver accounts", async () => {
     expect(

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
-import { withSerializableRetry } from '@/lib/serializable'
-import { Prisma } from '@prisma/client'
+import { lockVehicle } from '@/lib/vehicle-lock'
 import { fuelSchema } from '@/lib/fuel'
 
 class FuelConflict extends Error {}
@@ -38,7 +37,8 @@ export async function POST(request: NextRequest) {
     if (input.date > new Date() || input.odometerReading < input.previousOdometer) {
       return NextResponse.json({ error: 'The fill-up date cannot be in the future, and the odometer cannot be lower than the last reading for this vehicle.' }, { status: 400 })
     }
-    const fuelRecord = await withSerializableRetry(() => prisma.$transaction(async tx => {
+    const fuelRecord = await prisma.$transaction(async tx => {
+      await lockVehicle(tx, input.truckId)
       const truck = await tx.truck.findUnique({ where: { id: input.truckId } })
       if (!truck || truck.status !== 'ACTIVE') throw new FuelConflict('Choose a vehicle that is on the road. This one is in maintenance or retired.')
       if (input.previousOdometer !== truck.currentMileage) throw new FuelConflict('The odometer for this vehicle changed while you were entering this fill-up. Refresh and try again.')
@@ -76,13 +76,10 @@ export async function POST(request: NextRequest) {
           efficiencyKmpl: efficiencyDistance && efficiencyLiters ? efficiencyDistance / efficiencyLiters : null,
         },
       })
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }))
+    })
     return NextResponse.json({ success: true, fuelRecordId: fuelRecord.id }, { status: 201 })
   } catch (error) {
     if (error instanceof FuelConflict) return NextResponse.json({ error: error.message }, { status: 409 })
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
-      return NextResponse.json({ error: 'Someone else just recorded an entry for this vehicle. Refresh and try again.' }, { status: 409 })
-    }
     console.error('Failed to create fuel record', error)
     return NextResponse.json({ error: 'The fill-up was not saved. Please try again.' }, { status: 500 })
   }

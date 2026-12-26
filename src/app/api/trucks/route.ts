@@ -2,7 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
-import { truckCreateSchema } from '@/lib/truck-validation'
+import { Prisma } from '@prisma/client'
+import { duplicateVehicle, truckCreateSchema, vehiclePhotoUrl, vehicleProblem } from '@/lib/truck-validation'
 
 export async function GET() {
   try {
@@ -28,7 +29,10 @@ export async function GET() {
         currentMileage: true,
         status: true,
         vehicleType: true,
-        year: true
+        year: true,
+        chassisNumber: true,
+        engineNumber: true,
+        photo: { select: { updatedAt: true } }
       },
       orderBy: { registration: 'asc' }
     })
@@ -37,7 +41,8 @@ export async function GET() {
 
     // Return proper structure
     return NextResponse.json({
-      trucks: trucks,
+      // The photo's own address, new whenever it changes; the picture is fetched separately.
+      trucks: trucks.map(({ photo, ...truck }) => ({ ...truck, photoUrl: vehiclePhotoUrl(truck.id, photo) })),
       count: trucks.length
     })
 
@@ -65,18 +70,23 @@ export async function POST(request: NextRequest) {
 
     const parsed = truckCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Some vehicle details are missing or not valid. Check the form and try again.' }, { status: 400 })
+      return NextResponse.json({ error: vehicleProblem(parsed.error) }, { status: 400 })
     }
 
+    const { photo, ...details } = parsed.data
     const truck = await prisma.truck.create({
       data: {
-        ...parsed.data,
+        ...details,
+        ...(photo ? { photo: { create: { data: photo } } } : {}),
         status: 'ACTIVE'
       },
     })
 
     return NextResponse.json({ truck }, { status: 201 })
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: duplicateVehicle(error) }, { status: 409 })
+    }
     console.error('Error creating truck:', error)
     return NextResponse.json(
       { error: 'The vehicle was not saved. Please try again.' },

@@ -18,6 +18,9 @@ model Truck {
   currentMileage      Int
   status              TruckStatus          @default(ACTIVE)
   vehicleType         VehicleType          @default(TRUCK)
+  chassisNumber       String?              @unique
+  engineNumber        String?              @unique
+  photo               TruckPhoto?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   complianceDocuments ComplianceDocument[]
@@ -240,6 +243,7 @@ model User {
   password                String?
   bio                     String?
   lastLoginAt             DateTime?
+  tourSeenAt              DateTime?
   location                String?
   role                    Role                    @default(USER)
   accounts                Account[]
@@ -354,6 +358,50 @@ enum DocumentType {
   SPEED_GOVERNOR
 }
 // The vehicle type decides which compliance documents are required (lib/compliance.ts).
+// Photos are kept apart from the rows they belong to, so lists never load the picture itself.
+model TruckPhoto {
+  truckId   String   @id
+  data      Bytes
+  updatedAt DateTime @updatedAt
+  truck     Truck    @relation(fields: [truckId], references: [id], onDelete: Cascade)
+
+  @@map("truck_photos")
+}
+
+model DriverPhoto {
+  driverId  String        @id
+  data      Bytes
+  updatedAt DateTime      @updatedAt
+  driver    DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@map("driver_photos")
+}
+
+// The fleet's own details and how far its setup has got. One row (id "fleet") per installation.
+model FleetProfile {
+  id                 String          @id @default("fleet")
+  name               String?
+  operation          FleetOperation?
+  base               String?
+  phone              String?
+  email              String?
+  registrationNumber String?
+  kraPin             String?
+  setupStep          Int             @default(0)
+  setupDeferredAt    DateTime?
+  setupCompletedAt   DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@map("fleet_profile")
+}
+
+enum FleetOperation {
+  LOGISTICS
+  SACCO
+  MIXED
+}
+
 enum VehicleType {
   TRUCK
   MATATU
@@ -417,6 +465,8 @@ model DriverProfile {
  phone String
  email String?
  licenseNumber String @unique
+ kraPin String? @unique
+ photo DriverPhoto?
  licenseClass String
  licenseExpiry DateTime
  status String @default("AVAILABLE")

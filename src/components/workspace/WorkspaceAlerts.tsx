@@ -304,10 +304,11 @@ export function WorkspaceAlerts() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
-          className="icon-action bell-action"
+          className="header-tool bell-action"
+          data-tour="alerts"
           aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
         >
-          <Bell size={19} />
+          <Bell size={16} />
           {unread > 0 && (
             <span className="bell-count" aria-hidden="true">
               {unread > 9 ? "9+" : unread}
