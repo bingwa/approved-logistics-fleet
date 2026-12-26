@@ -38,7 +38,7 @@ describe.skipIf(!enabled)('voiding records against PostgreSQL', () => {
     await prisma.truck.create({ data: {
       id: truckId, registration: truckId, make: 'Test', model: 'Test', year: 2024, currentMileage: 5000, startingMileage: 5000,
     } })
-    for (const body of [{}, { date: day(-2), odometerReading: 5450 }]) {
+    for (const body of [{}, { date: day(-2), odometerReading: 5450, liters: 45 }]) {
       const res = await fill(body)
       ids.push((await res.json()).fuelRecordId)
     }

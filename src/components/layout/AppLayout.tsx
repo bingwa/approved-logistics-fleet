@@ -27,6 +27,7 @@ import {
   Minimize2,
   Compass,
   House,
+  ClipboardCheck,
 } from "lucide-react";
 import { Brand } from "@/components/auth/AuthScreen";
 import {
@@ -75,11 +76,14 @@ const nav: NavEntry[] = [
         ["/fuel", "Fuel records", Fuel],
         ["/maintenance", "Maintenance", Wrench],
         ["/compliance", "Compliance", ShieldCheck],
+        ["/review", "Review list", ClipboardCheck],
       ],
     },
   },
   { link: ["/reports", "Reports", ChartNoAxesCombined] },
 ];
+// Only fleet managers check entries.
+const managerPages = ["/review"];
 const navigation = nav.flatMap((e) => ("link" in e ? [e.link] : e.group.items));
 const titles: Record<string, string> = { "/settings": "Settings", "/profile": "Your profile" };
 const pageHints: Record<string, string> = {
@@ -89,6 +93,7 @@ const pageHints: Record<string, string> = {
   "/fuel": "Fill-ups, fuel economy and cost",
   "/maintenance": "Services, repairs and schedules",
   "/compliance": "Documents, expiry and coverage",
+  "/review": "Entries saved with a warning",
   "/reports": "Period figures and exports",
   "/settings": "Workspace preferences and access",
   "/profile": "Your name, contact details and password",
@@ -246,6 +251,8 @@ export function AppLayout({ children, fleetName }: { children: React.ReactNode; 
   const { resolvedTheme } = useTheme();
   const userName = session?.user?.name || "Your account";
   const userEmail = session?.user?.email || "";
+  const manager = ["ADMIN", "MANAGER"].includes(session?.user?.role || "");
+  const allowed = (href: string) => manager || !managerPages.includes(href);
   const userRole = roleNames[session?.user?.role || ""] || "Team member";
   const userInitials =
     (session?.user?.name || "m fleet")
@@ -343,7 +350,7 @@ export function AppLayout({ children, fleetName }: { children: React.ReactNode; 
         </p>
         {nav.map((entry) => {
           if ("link" in entry) return navLink(entry.link, collapsed);
-          const group = entry.group;
+          const group = { ...entry.group, items: entry.group.items.filter(([href]) => allowed(href)) };
           if (collapsed && location === "desktop")
             return <NavFlyout key={group.id} group={group} path={path} />;
           const expanded = !!openGroups[group.id];
@@ -418,7 +425,7 @@ export function AppLayout({ children, fleetName }: { children: React.ReactNode; 
               >
                 {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
               </button>
-              <SearchPalette pages={searchPages} />
+              <SearchPalette pages={searchPages.filter((p) => allowed(p.href))} />
               <div className="header-right">
                 <FullscreenToggle />
                 <ThemeToggle />

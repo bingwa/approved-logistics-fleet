@@ -83,7 +83,8 @@ describe.skipIf(!enabled)('fuel transaction against PostgreSQL', () => {
       expect(results.map(result => result.status)).toEqual(others.map(() => 201))
     } finally {
       await prisma.fuelRecord.deleteMany({ where: { truckId: { in: others } } })
-      await prisma.truck.deleteMany({ where: { id: { in: others } } })
+      // One at a time: alerts written by other test files hold several vehicles at once.
+      for (const id of others) await prisma.truck.delete({ where: { id } })
     }
   })
 
@@ -94,7 +95,8 @@ describe.skipIf(!enabled)('fuel transaction against PostgreSQL', () => {
 
   it('places a late receipt in order and measures the fill-ups after it again', async () => {
     // Day -2 was a full tank after 300 km on 30 L; a forgotten 20 L from before it makes that 50 L.
-    const late = await entry({ date: day(-2.5), odometerReading: 1200, liters: 20 })
+    // The same litres within two days look like a double entry, so they are confirmed.
+    const late = await entry({ date: day(-2.5), odometerReading: 1200, liters: 20, confirmed: ['REPEAT_FILL'] })
     expect(late.status).toBe(201)
     const rows = await live()
     expect(rows.map(r => r.odometerReading)).toEqual([1000, 1100, 1200, 1300, 1400])
@@ -132,11 +134,11 @@ describe.skipIf(!enabled)('fuel transaction against PostgreSQL', () => {
     expect(offered.ownFuelTank).toBe(false)
     expect(offered.drivers.find((d: { id: string }) => d.id === second).assignments).toHaveLength(1)
 
-    expect((await entry({ date: day(-0.5), odometerReading: 1500, driverId: first, stationName: 'Test station', attendantName: 'ignored at a station' })).status).toBe(201)
+    expect((await entry({ date: day(-0.5), odometerReading: 1500, liters: 45, driverId: first, stationName: 'Test station', attendantName: 'ignored at a station' })).status).toBe(201)
     // A driver's own account logs only that driver, whatever is sent.
     Object.assign(state, { id: mine, role: 'DRIVER' })
     expect((await (await options()).json()).drivers).toEqual([])
-    expect((await entry({ date: day(-0.4), odometerReading: 1600, driverId: first })).status).toBe(201)
+    expect((await entry({ date: day(-0.3), odometerReading: 1600, liters: 40, driverId: first })).status).toBe(201)
     const seen = (await (await GET()).json()).fuelRecords.filter((r: { truckId: string }) => r.truckId === truckId)
     expect(seen.map((r: { driverName: string }) => r.driverName).slice(0, 2)).toEqual(['Driver 2', null])
     Object.assign(state, { id: truckId, role: 'ADMIN' })

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DOCUMENT_LABELS,
   REQUIRED_DOCUMENTS,
@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { compressImage } from "@/lib/compress-image";
+import type { EntryCheck } from "@/lib/entry-checks";
 import { WORK_AREAS, workAreaKeys, workAreaNames, type WorkArea } from "@/lib/work-areas";
 import {
   useData,
@@ -103,12 +104,17 @@ export function ActivityForm({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null),
+    [checks, setChecks] = useState<EntryCheck[]>([]),
+    [checking, setChecking] = useState(false),
     [checked, setChecked] = useState(false),
+    [note, setNote] = useState(""),
     [touched, setTouched] = useState(false),
     [stage, setStage] = useState(""),
     [full, setFull] = useState(false),
     [file, setFile] = useState<File | null>(null),
     [preparing, setPreparing] = useState(false);
+  const asked = useRef(0);
+  const uploaded = useRef<{ file: File; url: string } | null>(null);
   // Photos are shrunk on the device before they are kept, so the upload is small on mobile data.
   const pickFile = async (input: HTMLInputElement) => {
     const picked = input.files?.[0] || null;
@@ -291,7 +297,7 @@ export function ActivityForm({
             title: "Litres dispensed",
             type: "number",
             min: 0.01,
-            max: 100000,
+            max: 2000,
             step: 0.01,
             required: true,
           },
@@ -300,7 +306,7 @@ export function ActivityForm({
             title: ownTank ? "Cost per litre · KSh" : "Price per litre · KSh",
             type: "number",
             min: 0,
-            max: 100000,
+            max: 1000,
             step: 0.01,
             required: true,
           },
@@ -394,32 +400,6 @@ export function ActivityForm({
       onDirtyChange?.(true);
     }
   };
-  // Figures a person could mistype; each needs a second look rather than a block.
-  const capacity = selected?.tankCapacity || (selected?.vehicleType === "MATATU" ? 100 : 400);
-  const jump = Number(values.odometer || 0) - Number(selected?.currentMileage || 0);
-  const warnings =
-    kind === "maintenance"
-      ? jump > 1500
-        ? [`The odometer at service is ${km(jump)} past the last reading for this vehicle. Check it.`]
-        : []
-      : kind !== "fuel"
-      ? []
-      : [
-          beforeAdded && values.odometer && Number(values.odometer) < Number(selected?.startingMileage || 0)
-            ? `${km(Number(values.odometer))} is lower than when this vehicle was added (${km(selected?.startingMileage)}). That is right only if the fill-up was before then.`
-            : "",
-          !late && jump > 1500
-            ? `That is ${km(jump)} since the last reading. Check the odometer.`
-            : "",
-          values.litres && Number(values.litres) > capacity
-            ? selected?.tankCapacity
-              ? `${values.litres} L is more than this vehicle's ${capacity} L tank holds.`
-              : `${values.litres} L is more than a ${selected?.vehicleType === "MATATU" ? "matatu" : "truck"} tank usually holds (about ${capacity} L).`
-            : "",
-          values.rate && (Number(values.rate) < 100 || Number(values.rate) > 350)
-            ? `KSh ${values.rate} per litre is outside the usual range. Check the pump price.`
-            : "",
-        ].filter(Boolean);
   const required: Record<string, string> = {
     truckId: "Choose the vehicle.",
     odometer: "Enter the odometer reading in km.",
@@ -490,6 +470,83 @@ export function ActivityForm({
       return at("parts", "Complete every part name, whole quantity and unit cost.");
     return null;
   }
+  function entry(v: Record<string, string>, url: string | null) {
+    const asDate = (s: string) => new Date(s + "T00:00:00+03:00").toISOString();
+    return kind === "fuel"
+        ? {
+            truckId: v.truckId,
+            date: new Date(v.when).toISOString(),
+            liters: Number(v.litres),
+            costPerLiter: Number(v.rate),
+            odometerReading: Number(v.odometer),
+            fullTank: full,
+            route: v.route || null,
+            source: v.source,
+            stationName: ownTank ? null : v.station || null,
+            attendantName: ownTank ? v.attendant || null : null,
+            driverId: v.driver && v.driver !== "none" ? v.driver : null,
+            receiptNumber: v.receipt || null,
+            receiptUrl: url,
+          }
+        : kind === "maintenance"
+          ? {
+              truckId: v.truckId,
+              serviceDate: asDate(v.when),
+              serviceType: v.serviceType,
+              maintenanceCategory: v.category,
+              description: v.description,
+              laborCost: Number(v.labor),
+              vendorName: v.vendor,
+              vendorLocation: v.location || null,
+              technicianName: v.technician || null,
+              mileageAtService: v.odometer ? Number(v.odometer) : null,
+              nextServiceDue: v.nextService ? asDate(v.nextService) : null,
+              nextServiceMileage: v.nextServiceKm ? Number(v.nextServiceKm) : null,
+              workAreas: areas,
+              receiptUrl: url,
+              spareParts: parts.map((p) => ({
+                name: p.name,
+                quantity: Number(p.quantity),
+                unitPrice: Number(p.price),
+                totalPrice: Number(p.quantity) * Number(p.price),
+              })),
+            }
+          : {
+              truckId: v.truckId,
+              documentType: v.type,
+              certificateNumber: v.certificate,
+              issueDate: asDate(v.issued),
+              expiryDate: asDate(v.expires),
+              cost: Number(v.cost),
+              issuingAuthority: v.authority,
+              notes: v.notes || null,
+              documentUrl: url,
+            };
+  }
+  // Asks the server what looks unlikely, so it can be put right before saving. If the connection
+  // drops here, saving asks again.
+  async function check(v: Record<string, string>) {
+    setChecks([]);
+    setChecked(false);
+    if (kind === "compliance") return;
+    const turn = ++asked.current;
+    setChecking(true);
+    try {
+      const res = await fetch("/api/" + kind + "?check=1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry(v, null)),
+      });
+      const result = await res.json();
+      if (turn !== asked.current) return;
+      if (res.ok) setChecks(result.checks);
+      else setError(result.error || "");
+    } catch {
+      // Saving runs the same checks.
+    } finally {
+      if (turn === asked.current) setChecking(false);
+    }
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -517,13 +574,14 @@ export function ActivityForm({
       window.setTimeout(() => document.getElementById("activity-" + problem.field)?.focus(), 50);
       return;
     }
-    if (step === 2 && warnings.length && !checked) {
+    if (step === 2 && checks.length && !checked) {
       setError("Confirm the figures flagged above before saving.");
       return;
     }
     if (step < 2) {
       setStep(step + 1);
       setError("");
+      if (step === 1) void check(nextValues);
       return;
     }
     if (file && file.size > 10 * 1024 * 1024) {
@@ -535,7 +593,9 @@ export function ActivityForm({
     setError("");
     try {
       let url: string | null = null;
-      if (file) {
+      // Kept between tries, so a photo is never sent twice on a slow connection.
+      if (file && uploaded.current?.file === file) url = uploaded.current.url;
+      else if (file) {
         setStage("Uploading attachment…");
         const body = new FormData();
         body.set("file", file);
@@ -543,61 +603,13 @@ export function ActivityForm({
         const res = await fetch("/api/upload", { method: "POST", body });
         const result = await res.json();
         if (!res.ok) throw new Error(result.error);
-        url = result.url;
+        url = result.url as string;
+        uploaded.current = { file, url };
       }
-      const v = nextValues,
-        asDate = (s: string) => new Date(s + "T00:00:00+03:00").toISOString();
-      const body =
-        kind === "fuel"
-          ? {
-              truckId: v.truckId,
-              date: new Date(v.when).toISOString(),
-              liters: Number(v.litres),
-              costPerLiter: Number(v.rate),
-              odometerReading: Number(v.odometer),
-              fullTank: full,
-              route: v.route || null,
-              source: v.source,
-              stationName: ownTank ? null : v.station || null,
-              attendantName: ownTank ? v.attendant || null : null,
-              driverId: v.driver && v.driver !== "none" ? v.driver : null,
-              receiptNumber: v.receipt || null,
-              receiptUrl: url,
-            }
-          : kind === "maintenance"
-            ? {
-                truckId: v.truckId,
-                serviceDate: asDate(v.when),
-                serviceType: v.serviceType,
-                maintenanceCategory: v.category,
-                description: v.description,
-                laborCost: Number(v.labor),
-                vendorName: v.vendor,
-                vendorLocation: v.location || null,
-                technicianName: v.technician || null,
-                mileageAtService: v.odometer ? Number(v.odometer) : null,
-                nextServiceDue: v.nextService ? asDate(v.nextService) : null,
-                nextServiceMileage: v.nextServiceKm ? Number(v.nextServiceKm) : null,
-                workAreas: areas,
-                receiptUrl: url,
-                spareParts: parts.map((p) => ({
-                  name: p.name,
-                  quantity: Number(p.quantity),
-                  unitPrice: Number(p.price),
-                  totalPrice: Number(p.quantity) * Number(p.price),
-                })),
-              }
-            : {
-                truckId: v.truckId,
-                documentType: v.type,
-                certificateNumber: v.certificate,
-                issueDate: asDate(v.issued),
-                expiryDate: asDate(v.expires),
-                cost: Number(v.cost),
-                issuingAuthority: v.authority,
-                notes: v.notes || null,
-                documentUrl: url,
-              };
+      const body = {
+        ...entry(nextValues, url),
+        ...(kind === "compliance" ? {} : { confirmed: checked ? checks.map((c) => c.code) : [], note: note.trim() || null }),
+      };
       setStage("Saving record…");
       const res = await fetch("/api/" + kind, {
         method: "POST",
@@ -605,6 +617,10 @@ export function ActivityForm({
         body: JSON.stringify(body),
       });
       const result = await res.json();
+      if (res.status === 422 && result.checks) {
+        setChecks(result.checks);
+        setChecked(false);
+      }
       if (!res.ok)
         throw new Error(result.error || "Could not save this record.");
       onSuccess();
@@ -742,7 +758,9 @@ export function ActivityForm({
               <div className="inline-notice">
                 {late
                   ? `A later fill-up, on ${reviewValue({ name: "", title: "", type: "date" }, new Date(new Date(selected.lastFillAt!).getTime() + 3 * 3600000).toISOString().slice(0, 10))}, is already recorded. This one will be placed before it and fuel economy worked out again.`
-                  : `Last recorded odometer: ${km(selected.currentMileage)}.`}
+                  : beforeAdded
+                    ? `This is before the vehicle was added at ${km(selected.startingMileage)}, so a lower odometer is expected.`
+                    : `Last recorded odometer: ${km(selected.currentMileage)}.`}
               </div>
             )}
           </>
@@ -941,18 +959,22 @@ export function ActivityForm({
               <span>Total recorded cost</span>
               <strong>{money(total)}</strong>
             </div>
-            {warnings.length > 0 && (
+            <p className="muted small" role="status">
+              {checking ? "Checking the figures…" : ""}
+            </p>
+            {checks.length > 0 && (
               <div className="plausibility" role="group" aria-labelledby="plausibility-title">
                 <strong id="plausibility-title">Check these figures before saving</strong>
                 <ul>
-                  {warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                  {checks.map((c) => (
+                    <li key={c.code}>{c.message}</li>
                   ))}
                 </ul>
                 <label className="plausibility-confirm">
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={busy}
                     onChange={(e) => {
                       setChecked(e.target.checked);
                       setError("");
@@ -960,6 +982,22 @@ export function ActivityForm({
                   />
                   The figures are correct
                 </label>
+                {checked && (
+                  <div className="field">
+                    <label htmlFor="activity-note">
+                      Why is this right?<span className="muted"> · optional</span>
+                    </label>
+                    <input
+                      id="activity-note"
+                      value={note}
+                      maxLength={500}
+                      disabled={busy}
+                      placeholder="e.g. Filled two jerrycans for the generator"
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                  </div>
+                )}
+                <small>A fleet manager will see this entry on the review list.</small>
               </div>
             )}
           </>

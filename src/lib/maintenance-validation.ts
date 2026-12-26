@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { confirmation } from "@/lib/entry-checks";
 import { workAreaKeys } from "@/lib/work-areas";
 const amount = z.number().finite().nonnegative().max(100000000);
 const text = z.string().trim().max(200).nullish();
@@ -33,6 +34,7 @@ export const maintenanceInput = z
       )
       .max(100)
       .default([]),
+    ...confirmation,
   })
   .strict()
   .refine((v) => new Date(v.serviceDate) <= new Date(), {

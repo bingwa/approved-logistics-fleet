@@ -76,6 +76,7 @@ export function startProblem(start: ChainStart, fills: ChainFill[]): string | nu
 
 const stored = {
   id: true, date: true, liters: true, odometerReading: true, fullTank: true,
+  costPerLiter: true, source: true,
   previousOdometer: true, distanceCovered: true, efficiencyDistance: true, efficiencyLiters: true, efficiencyKmpl: true,
 } satisfies Prisma.FuelRecordSelect
 
@@ -85,7 +86,7 @@ export async function openChain(tx: Prisma.TransactionClient, truckId: string) {
   const truck = await tx.truck.findUnique({
     where: { id: truckId },
     select: {
-      status: true, startingMileage: true, currentMileage: true, createdAt: true,
+      status: true, startingMileage: true, currentMileage: true, createdAt: true, vehicleType: true, tankCapacity: true,
       fuelRecords: { where: { voidedAt: null }, select: stored },
     },
   })

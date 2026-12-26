@@ -69,6 +69,7 @@ model FuelRecord {
   truck             Truck    @relation(fields: [truckId], references: [id])
   driver            DriverProfile? @relation(fields: [driverId], references: [id], onDelete: SetNull)
   enteredBy         User?    @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+  review            EntryReview?
 
   @@index([truckId, date])
   @@index([driverId, date])
@@ -103,8 +104,37 @@ model MaintenanceRecord {
   user                User              @relation(fields: [createdBy], references: [id])
   truck               Truck             @relation(fields: [truckId], references: [id], onDelete: Cascade)
   spareParts          SparePart[]
+  review              EntryReview?
 
   @@map("maintenance_records")
+}
+
+// An entry saved although a check questioned it, kept for a fleet manager to look at.
+// It belongs to exactly one record (a check constraint in the database holds this).
+model EntryReview {
+  id                  String             @id @default(cuid())
+  fuelRecordId        String?            @unique
+  maintenanceRecordId String?            @unique
+  // What was questioned, as it was worded at the time: [{ code, message }].
+  checks              Json
+  // Why the person entering it says it is right.
+  note                String?
+  // Empty until a manager has looked.
+  outcome             ReviewOutcome?
+  reviewedAt          DateTime?
+  reviewedById        String?
+  createdAt           DateTime           @default(now())
+  fuelRecord          FuelRecord?        @relation(fields: [fuelRecordId], references: [id], onDelete: Cascade)
+  maintenanceRecord   MaintenanceRecord? @relation(fields: [maintenanceRecordId], references: [id], onDelete: Cascade)
+  reviewedBy          User?              @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([outcome, createdAt])
+  @@map("entry_reviews")
+}
+
+enum ReviewOutcome {
+  CONFIRMED
+  VOIDED
 }
 
 model SparePart {
@@ -271,6 +301,7 @@ model User {
   reportGenerations       ReportGeneration[]
   sessions                Session[]
   userPermissions         UserPermission[]
+  entryReviews            EntryReview[]
 
   @@map("users")
 }

@@ -419,6 +419,16 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                       </button>
                     )}
                   </div>
+                ) : chosen.review && !chosen.review.outcome ? (
+                  <div className="renew-item" data-tone="warn">
+                    <strong>Saved with a warning</strong>
+                    {chosen.review.checks.map((c) => (
+                      <small key={c.code}>{c.message}</small>
+                    ))}
+                    <Link className="secondary-action" href="/review">
+                      Open review list <ArrowUpRight size={14} aria-hidden="true" />
+                    </Link>
+                  </div>
                 ) : (
                 <div className="detail-item">
                   <span className="detail-icon">

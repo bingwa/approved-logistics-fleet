@@ -151,6 +151,7 @@ const tones: Record<string, Tone> = {
   ACTIVE: "ok", VALID: "ok", COMPLETED: "ok", FULL: "ok", AVAILABLE: "ok",
   EXPIRING: "warn", PENDING: "warn", MAINTENANCE: "warn", CORRECTIVE: "warn", HIGH: "warn",
   EXPIRED: "bad", EMERGENCY: "bad", CRITICAL: "bad", MISSING: "bad",
+  CONFIRMED: "ok",
   COVERED: "ok", DUE_SOON: "warn", NO_EXPIRY: "warn", NOT_COVERED: "bad", OVERDUE: "bad",
   SCHEDULED: "info", IN_PROGRESS: "info", ON_DUTY: "info", PREVENTIVE: "info", SERVICE: "info", MEDIUM: "info",
 };
@@ -253,6 +254,7 @@ export type RecordRow = {
   workAreas?: string[];
   truckId?: string;
   current?: boolean;
+  review?: { outcome: "CONFIRMED" | "VOIDED" | null; checks: { code: string; message: string }[] } | null;
   notes?: string;
   documentUrl?: string;
   receiptUrl?: string;

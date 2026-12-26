@@ -1794,6 +1794,7 @@ li[data-active="true"] .search-result-icon {
   font-size: var(--text-meta);
   line-height: 1.6;
 }
+.section-rule + .renew-item,
 .section-rule + .rail-action {
   margin-top: 18px;
 }
@@ -2507,6 +2508,7 @@ button.stepper-step:hover .stepper-marker {
 .plausibility ul {
   display: grid;
   gap: 4px;
+  list-style: disc;
   margin: 0;
   padding-left: 18px;
   color: var(--ink);
@@ -2523,6 +2525,94 @@ button.stepper-step:hover .stepper-marker {
 .plausibility-confirm input {
   width: 18px;
   height: 18px;
+}
+.plausibility > small {
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+}
+
+/* ===== Review list: entries saved with a warning ===== */
+.review-tabs {
+  max-width: 320px;
+  margin-bottom: 8px;
+}
+.review-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-list > li {
+  display: grid;
+  gap: 12px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+}
+.review-list > li:first-child {
+  border-top: 0;
+}
+.review-list > li:last-child {
+  padding-bottom: 0;
+}
+.review-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.review-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.review-head h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.review-head p,
+.review-by {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+  font-size: var(--text-label);
+}
+.review-checks {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 12px 14px 12px 30px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-control);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: var(--text-label);
+  list-style: disc;
+}
+.review-note {
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.review-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+}
+.review-facts dt {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+.review-facts dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .discard-confirm {
   display: grid;
