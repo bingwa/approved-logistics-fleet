@@ -8,7 +8,8 @@ vi.mock('@/lib/session', () => ({ getAppSession: async () => ({ user: state }) }
 import { GET, POST } from '@/app/api/fuel/route'
 import { GET as options } from '@/app/api/fuel/options/route'
 import { POST as addDriver } from '@/app/api/drivers/route'
-import { PUT as editDriver } from '@/app/api/drivers/[id]/route'
+import { GET as driverPage, PUT as editDriver } from '@/app/api/drivers/[id]/route'
+import { GET as driversHealth } from '@/app/api/drivers/health/route'
 import { GET as detail, PUT as editTruck } from '@/app/api/trucks/[id]/route'
 import { GET as fleetHealth } from '@/app/api/trucks/health/route'
 import { GET as listServices, POST as addService } from '@/app/api/maintenance/route'
@@ -142,10 +143,23 @@ describe.skipIf(!enabled)('fuel transaction against PostgreSQL', () => {
     expect((await entry({ date: day(-0.3), odometerReading: 1600, liters: 40, driverId: first })).status).toBe(201)
     const seen = (await (await GET()).json()).fuelRecords.filter((r: { truckId: string }) => r.truckId === truckId)
     expect(seen.map((r: { driverName: string }) => r.driverName).slice(0, 2)).toEqual(['Driver 2', null])
+    // A driver opens their own page, not another's, and not the fleet's; entries are for managers.
+    const open = (id: string) => driverPage(send({}), { params: Promise.resolve({ id }) })
+    expect([(await open(first)).status, (await driversHealth()).status]).toEqual([404, 403])
+    const areas = async (id: string) => (await (await open(id)).json()).health.findings.map((f: { area: string }) => f.area).sort()
+    expect(await areas(second)).toEqual(['FUEL', 'LICENCE'])
     Object.assign(state, { id: truckId, role: 'ADMIN' })
     const rows = (await live()).slice(-2)
     expect(rows[0]).toMatchObject({ driverId: first, enteredById: truckId, stationName: 'Test station', attendantName: null })
     expect(rows[1]).toMatchObject({ driverId: second, enteredById: mine })
+    expect(await areas(second)).toEqual(['ENTRIES', 'FUEL', 'LICENCE'])
+    // The first driver no longer has the vehicle, but it stays in their history.
+    const health = (await (await open(first)).json()).health
+    expect(health.vehicles).toMatchObject([{ truckId, assigned: false }])
+    expect(health.recent).toMatchObject({ fills: 1, litres: 45 })
+    const listed = (await (await driversHealth()).json()).drivers.find((d: { driverId: string }) => d.driverId === first)
+    expect(listed.attention.map((f: { title: string }) => f.title))
+      .toEqual(health.findings.filter((f: { level: string }) => ['ACT', 'WATCH'].includes(f.level)).map((f: { title: string }) => f.title))
   })
 
   it('checks a service odometer, and clears the alert once the service is done', async () => {

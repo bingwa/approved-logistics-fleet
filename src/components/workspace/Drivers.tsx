@@ -29,6 +29,8 @@ import {
 import { toast } from "sonner";
 import { DriverAvatar, DriverPhotoField } from "./DriverPhoto";
 import { VehicleArt } from "./VehicleArt";
+import { DriverHealth } from "./DriverHealth";
+import type { DriverFinding } from "@/lib/driver-health";
 import { isPersonalKraPin, PERSONAL_PIN_HELP } from "@/lib/kra-pin";
 // A driving licence is a compliance document too: show its state, not just its date.
 function LicenceLine({ driver }: { driver: Driver }) {
@@ -67,6 +69,7 @@ type Driver = {
   emergencyName?: string | null;
   emergencyPhone?: string | null;
   notes?: string | null;
+  updatedAt: string;
   assignedTruck?: {
     id: string;
     registration: string;
@@ -436,6 +439,12 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
   const params = useParams<{ id: string }>(),
     search = useSearchParams(),
     { data, error, loading, reload } = useData<Directory>("/api/drivers");
+  // What needs attention for each driver, on the list only. The licence is already on the card.
+  const attention = useData<{ drivers: { driverId: string; attention: Pick<DriverFinding, "area" | "level" | "title">[] }[] }>(
+    !detail && data?.canManage ? "/api/drivers/health" : null,
+  );
+  const pointsOf = (id: string) =>
+    attention.data?.drivers.find((d) => d.driverId === id)?.attention.filter((f) => f.area !== "LICENCE" || f.title.startsWith("Class")) || [];
   const [query, setQuery] = useState(""),
     [status, setStatus] = useState("all"),
     // ?new=1 (from the setup guide) opens the add form straight away.
@@ -488,6 +497,7 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
       {detail ? (
         selected ? (
           <div className="content-grid">
+            <div className="content-main">
             <section className="panel">
               <div className="profile-banner">
                 <DriverAvatar name={selected.fullName} photoUrl={selected.photoUrl} />
@@ -523,11 +533,6 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                   </div>
                 ))}
               </dl>
-              {new Date(selected.licenseExpiry) < new Date() && (
-                <div className="form-feedback error">
-                  Licence has expired. Renew before assigning driving duties.
-                </div>
-              )}
               {selected.notes && (
                 <>
                   <hr className="section-rule" />
@@ -536,6 +541,13 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                 </>
               )}
             </section>
+            <DriverHealth
+              key={selected.updatedAt}
+              id={selected.id}
+              canManage={data.canManage}
+              onEdit={() => setEditing(selected)}
+            />
+            </div>
             <aside>
               <section className="panel">
                 <div className="panel-heading">
@@ -619,6 +631,11 @@ export function Drivers({ detail = false }: { detail?: boolean }) {
                     {d.phone}
                   </p>
                   <LicenceLine driver={d} />
+                  {pointsOf(d.id).map((f) => (
+                    <p className="driver-point" key={f.title}>
+                      <Status value={f.level} text={f.title} />
+                    </p>
+                  ))}
                   <footer>
                     {d.assignedTruck ? (
                       <span className="with-art">

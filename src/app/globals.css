@@ -3461,6 +3461,22 @@ button.stepper-step:hover .stepper-marker {
   color: var(--ink-3);
   font-size: var(--text-meta);
 }
+.driver-point {
+  margin: 8px 0 0;
+}
+.driver-point .status {
+  white-space: normal;
+}
+.content-main > .health {
+  margin-bottom: 0;
+}
+.profile-list .with-art {
+  gap: 12px;
+}
+.driven-figure {
+  min-width: 0;
+  text-align: right;
+}
 .driver-card-add {
   display: grid;
   align-content: center;

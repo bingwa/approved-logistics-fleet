@@ -3,7 +3,33 @@ import { getAppSession } from "@/lib/session";
 import prisma from "@/lib/prisma";
 import { driverInput, duplicateDriver } from "@/lib/driver-validation";
 import { recordAssignment } from "@/lib/driver-assignment";
+import { loadDriverHealth } from "@/lib/driver-health-data";
 import { Prisma } from "@prisma/client";
+// How one driver is doing. Drivers can open their own.
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const session = await getAppSession();
+    if (!session)
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
+    const manage = ["ADMIN", "MANAGER"].includes(session.user.role);
+    const { id } = await params;
+    const health = (await loadDriverHealth(manage ? { id } : { id, userId: session.user.id })).get(id);
+    if (!health)
+      return NextResponse.json({ error: "Driver profile no longer exists" }, { status: 404 });
+    // Which entries were questioned is for managers.
+    return NextResponse.json({
+      health: manage
+        ? health
+        : { ...health, entries: { open: 0, wrong: 0 }, findings: health.findings.filter((f) => f.area !== "ENTRIES") },
+    });
+  } catch (error) {
+    console.error("Failed to work out driver health", error);
+    return NextResponse.json({ error: "This could not be worked out. Please try again." }, { status: 503 });
+  }
+}
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },

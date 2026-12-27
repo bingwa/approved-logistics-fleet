@@ -1,6 +1,7 @@
 "use client";
+import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { verdictNames, type Finding, type VehicleHealth as Health } from "@/lib/vehicle-health";
+import { verdictNames, type Finding, type Level, type VehicleHealth as Health } from "@/lib/vehicle-health";
 import { Status, money, number, rate } from "./shared";
 
 const areaNames: Record<Finding["area"], string> = {
@@ -10,8 +11,49 @@ const areaNames: Record<Finding["area"], string> = {
   REPAIRS: "Repairs",
   COST: "Running cost",
 };
-const levelNames: Record<Finding["level"], string> = { ACT: "Act", WATCH: "Watch", GOOD: "Good", UNKNOWN: "Not known" };
+const levelNames: Record<Level, string> = { ACT: "Act", WATCH: "Watch", GOOD: "Good", UNKNOWN: "Not known" };
 const recordNames = { fuel: "Record fill-up", maintenance: "Log service", compliance: "Add document" };
+
+// Name, value and a note under it.
+export function HealthFigures({ figures }: { figures: [string, string, string][] }) {
+  return (
+    <dl className="health-figures">
+      {figures.map(([name, value, note]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+          <dd className="health-note">{note}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// Each finding with its reason, what to do, and where to do it.
+export function HealthList({
+  findings,
+}: {
+  findings: { areaName: string; level: Level; title: string; detail: string; step?: string; action: ReactNode }[];
+}) {
+  return (
+    <ul className="health-list">
+      {findings.map((f) => (
+        <li key={f.areaName + f.title} data-level={f.level}>
+          <div className="health-tag">
+            <Status value={f.level} text={levelNames[f.level]} />
+            <small>{f.areaName}</small>
+          </div>
+          <div className="health-copy">
+            <strong>{f.title}</strong>
+            <p>{f.detail}</p>
+            {f.step && <p className="health-step">{f.step}</p>}
+          </div>
+          {f.action}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // What is working, what is not, and what to do about it, for one vehicle.
 export function VehicleHealth({
@@ -58,36 +100,19 @@ export function VehicleHealth({
         </div>
         <Status value={verdict} text={verdictNames[verdict]} />
       </div>
-      <dl className="health-figures">
-        {tiles.map(([name, value, note]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-            <dd className="health-note">{note}</dd>
-          </div>
-        ))}
-      </dl>
-      <ul className="health-list">
-        {findings.map((f) => (
-          <li key={f.area + f.title} data-level={f.level}>
-            <div className="health-tag">
-              <Status value={f.level} text={levelNames[f.level]} />
-              <small>{areaNames[f.area]}</small>
-            </div>
-            <div className="health-copy">
-              <strong>{f.title}</strong>
-              <p>{f.detail}</p>
-              {f.step && <p className="health-step">{f.step}</p>}
-            </div>
-            {canAdd && f.record && (
-              <button type="button" className="secondary-action" onClick={() => onRecord(f.record!)}>
-                <Plus size={14} aria-hidden="true" />
-                {recordNames[f.record.kind]}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <HealthFigures figures={tiles} />
+      <HealthList
+        findings={findings.map((f) => ({
+          ...f,
+          areaName: areaNames[f.area],
+          action: canAdd && f.record && (
+            <button type="button" className="secondary-action" onClick={() => onRecord(f.record!)}>
+              <Plus size={14} aria-hidden="true" />
+              {recordNames[f.record.kind]}
+            </button>
+          ),
+        }))}
+      />
     </section>
   );
 }
