@@ -10,9 +10,10 @@ export default async function DashboardLayout({
 }) {
   const session = await getAppSession();
   if (!session) redirect("/auth/signin");
-  // The fleet's own name sits under the logo; the workspace still opens if it cannot be read.
+  // The fleet's own name sits under the logo, and its kind decides which income pages it needs;
+  // the workspace still opens if they cannot be read.
   const fleet = await prisma.fleetProfile
-    .findUnique({ where: { id: FLEET_ID }, select: { name: true } })
+    .findUnique({ where: { id: FLEET_ID }, select: { name: true, operation: true } })
     .catch(() => null);
-  return <AppLayout fleetName={fleet?.name}>{children}</AppLayout>;
+  return <AppLayout fleetName={fleet?.name} operation={fleet?.operation}>{children}</AppLayout>;
 }

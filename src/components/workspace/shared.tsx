@@ -152,6 +152,8 @@ const tones: Record<string, Tone> = {
   EXPIRING: "warn", PENDING: "warn", MAINTENANCE: "warn", CORRECTIVE: "warn", HIGH: "warn",
   EXPIRED: "bad", EMERGENCY: "bad", CRITICAL: "bad", MISSING: "bad",
   CONFIRMED: "ok", GOOD: "ok", WATCH: "warn", ACT: "bad",
+  PAID: "ok", DELIVERED: "ok", UNPAID: "warn", PART_PAID: "warn", NO_PRICE: "warn", ON_ROAD: "info",
+  MET: "ok", RECORDED: "ok", SHORT: "warn",
   COVERED: "ok", DUE_SOON: "warn", NO_EXPIRY: "warn", NOT_COVERED: "bad", OVERDUE: "bad",
   SCHEDULED: "info", IN_PROGRESS: "info", ON_DUTY: "info", PREVENTIVE: "info", SERVICE: "info", MEDIUM: "info",
 };

@@ -28,6 +28,8 @@ import {
   Compass,
   House,
   ClipboardCheck,
+  Route,
+  Banknote,
 } from "lucide-react";
 import { Brand } from "@/components/auth/AuthScreen";
 import {
@@ -69,6 +71,17 @@ const nav: NavEntry[] = [
   },
   {
     group: {
+      id: "income",
+      label: "Income",
+      icon: Banknote,
+      items: [
+        ["/trips", "Trips", Route],
+        ["/takings", "Daily takings", Banknote],
+      ],
+    },
+  },
+  {
+    group: {
       id: "records",
       label: "Records",
       icon: FolderOpen,
@@ -82,14 +95,18 @@ const nav: NavEntry[] = [
   },
   { link: ["/reports", "Reports", ChartNoAxesCombined] },
 ];
-// Only fleet managers check entries.
-const managerPages = ["/review"];
+// Only fleet managers check entries and see what matatus hand over.
+const managerPages = ["/review", "/takings"];
+// Trucks earn by the trip and matatus by the day, so a fleet of one kind is not shown the other's page.
+const pagesNotFor: Record<string, string> = { LOGISTICS: "/takings", SACCO: "/trips" };
 const navigation = nav.flatMap((e) => ("link" in e ? [e.link] : e.group.items));
 const titles: Record<string, string> = { "/settings": "Settings", "/profile": "Your profile" };
 const pageHints: Record<string, string> = {
   "/dashboard": "Fleet status, costs and what needs attention",
   "/vehicles": "Fleet register, road status and compliance",
   "/drivers": "Contacts, licences and assignments",
+  "/trips": "Loads, customers and deliveries",
+  "/takings": "What each matatu hands over",
   "/fuel": "Fill-ups, fuel economy and cost",
   "/maintenance": "Services, repairs and schedules",
   "/compliance": "Documents, expiry and coverage",
@@ -218,7 +235,15 @@ function FullscreenToggle() {
   );
 }
 
-export function AppLayout({ children, fleetName }: { children: React.ReactNode; fleetName?: string | null }) {
+export function AppLayout({
+  children,
+  fleetName,
+  operation,
+}: {
+  children: React.ReactNode;
+  fleetName?: string | null;
+  operation?: string | null;
+}) {
   const path = usePathname();
   const router = useRouter();
   const contentRef = useRef<HTMLElement>(null);
@@ -252,7 +277,8 @@ export function AppLayout({ children, fleetName }: { children: React.ReactNode; 
   const userName = session?.user?.name || "Your account";
   const userEmail = session?.user?.email || "";
   const manager = ["ADMIN", "MANAGER"].includes(session?.user?.role || "");
-  const allowed = (href: string) => manager || !managerPages.includes(href);
+  const allowed = (href: string) =>
+    (manager || !managerPages.includes(href)) && pagesNotFor[operation || ""] !== href;
   const userRole = roleNames[session?.user?.role || ""] || "Team member";
   const userInitials =
     (session?.user?.name || "m fleet")
@@ -351,6 +377,7 @@ export function AppLayout({ children, fleetName }: { children: React.ReactNode; 
         {nav.map((entry) => {
           if ("link" in entry) return navLink(entry.link, collapsed);
           const group = { ...entry.group, items: entry.group.items.filter(([href]) => allowed(href)) };
+          if (!group.items.length) return null;
           if (collapsed && location === "desktop")
             return <NavFlyout key={group.id} group={group} path={path} />;
           const expanded = !!openGroups[group.id];

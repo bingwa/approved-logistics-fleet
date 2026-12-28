@@ -1466,6 +1466,7 @@ li[data-active="true"] .search-result-icon {
 .field textarea,
 .field select,
 .part-row input,
+.cost-row :is(input, select),
 .period-select,
 .filter-select {
   width: 100%;
@@ -1499,13 +1500,15 @@ li[data-active="true"] .search-result-icon {
 .field :is(input, textarea, select):hover,
 .period-select:hover,
 .filter-select:hover,
-.part-row input:hover {
+.part-row input:hover,
+.cost-row :is(input, select):hover {
   border-color: var(--border-strong);
 }
 .field :is(input, textarea, select):focus,
 .period-select:focus-visible,
 .filter-select:focus-visible,
-.part-row input:focus {
+.part-row input:focus,
+.cost-row :is(input, select):focus {
   border-color: var(--action);
   outline: none;
   box-shadow: 0 0 0 3px rgb(99 102 241 / 0.25);
@@ -5263,5 +5266,146 @@ html[data-motion="reduced"] *::after {
   .tour-offer {
     right: 12px;
     bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ===== Trips and daily takings ===== */
+.trip-route {
+  margin: 4px 0 16px;
+  color: var(--ink-2, var(--ink));
+  font-weight: var(--weight-medium);
+}
+.trip-notes {
+  margin-top: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.data-table td.trip-customer {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.trip-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.trip-costs-heading {
+  margin-top: 22px;
+}
+.cost-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.money-title {
+  margin: 20px 0 4px;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+.money-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.money-lines li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.money-lines li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.money-lines small {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+.money-lines strong {
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.money-lines .money-sum {
+  border-bottom: 0;
+  color: var(--ink-3);
+}
+.money-lines .money-sum strong {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+.metric-pick {
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.metric-pick:hover {
+  border-color: var(--border-strong);
+}
+.metric-pick[aria-pressed="true"] {
+  border-color: var(--action);
+  box-shadow: 0 0 0 1px var(--action);
+}
+.day-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.day-bar h2 {
+  font-size: var(--text-title, 1rem);
+  font-weight: var(--weight-strong);
+}
+.day-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.day-picker .field {
+  margin: 0;
+}
+.takings-tiles {
+  margin-bottom: 20px;
+}
+.takings-table tbody tr {
+  cursor: default;
+}
+.takings-table td:nth-child(2) small {
+  max-width: 260px;
+  white-space: normal;
+}
+.taking-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.taking-fields {
+  margin-top: 18px;
+}
+@media (max-width: 600px) {
+  .day-picker {
+    width: 100%;
+  }
+  .day-picker .field {
+    flex: 1;
+  }
+  .trip-price {
+    align-items: flex-end;
+  }
+  .data-table.takings-table td:first-child {
+    padding-right: 150px;
+  }
+  .takings-table td[data-label] > div {
+    text-align: right;
   }
 }

@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import {
+  Banknote,
+  Route,
   Truck,
   Fuel,
   Wrench,
@@ -47,6 +50,7 @@ const CostTrend = dynamic(() => import("./OverviewCharts").then((m) => m.CostTre
 const FuelByVehicle = dynamic(() => import("./OverviewCharts").then((m) => m.FuelByVehicle), { ssr: false });
 export function Overview() {
   const { data: session } = useSession();
+  const router = useRouter();
   const [data, setData] = useState<{
       trucks: RecordRow[];
       fuel: RecordRow[];
@@ -94,6 +98,7 @@ export function Overview() {
     };
   }, [version]);
   const firstName = session?.user?.name?.split(/\s+/)[0];
+  const manager = ["ADMIN", "MANAGER"].includes(session?.user.role || "");
   const header = (
     <PageHeader
       subtitle={firstName ? "Welcome back, " + firstName : "Welcome back"}
@@ -125,6 +130,25 @@ export function Overview() {
                   </span>
                 </DropdownMenuItem>
               ))}
+              {/* What each kind of vehicle earns, offered once there is one. */}
+              {(
+                [
+                  ["/trips?new=1", "Trip", "Load, customer and price", Route, "TRUCK"],
+                  ["/takings", "Daily takings", "What each matatu handed over", Banknote, "MATATU"],
+                ] as const
+              )
+                .filter(([href, , , , type]) => data?.trucks.some((t) => t.vehicleType === type) && (href !== "/takings" || manager))
+                .map(([href, name, hint, Icon]) => (
+                  <DropdownMenuItem key={href} onSelect={() => router.push(href)}>
+                    <span className="menu-item-icon">
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                    <span>
+                      <strong>{name}</strong>
+                      <small>{hint}</small>
+                    </span>
+                  </DropdownMenuItem>
+                ))}
             </DropdownMenuContent>
           </DropdownMenu>
         )
