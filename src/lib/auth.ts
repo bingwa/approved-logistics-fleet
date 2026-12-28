@@ -51,16 +51,26 @@ export const authOptions: NextAuthOptions = {
         token.authVersion = user.authVersion ?? 0;
       }
       if (token.sub) {
-        const current = await prisma.user.findUnique({
-          where: { id: token.sub },
-          select: {
-            isActive: true,
-            role: true,
-            authVersion: true,
-            name: true,
-            email: true,
-          },
-        });
+        let current;
+        try {
+          current = await prisma.user.findUnique({
+            where: { id: token.sub },
+            select: {
+              isActive: true,
+              role: true,
+              authVersion: true,
+              name: true,
+              email: true,
+            },
+          });
+        } catch (error) {
+          // The account could not be checked, which says nothing about whether it is still good.
+          // Throwing here would make next-auth delete the cookie and sign the person out. Keeping
+          // the token lets nobody in: getAppSession checks the account again before any data is
+          // returned, and fails while the database is away.
+          console.error("Account could not be checked; keeping the sign-in", error);
+          return token;
+        }
         if (
           !current?.isActive ||
           current.authVersion !== (token.authVersion ?? 0)

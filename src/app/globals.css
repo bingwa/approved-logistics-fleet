@@ -352,6 +352,7 @@ textarea::placeholder {
   gap: 20px;
   min-height: 70vh;
   padding: 24px;
+  text-align: center;
 }
 .page-loading p {
   color: var(--ink-3);
