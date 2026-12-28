@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppSession } from "@/lib/session";
 import prisma from "@/lib/prisma";
+import { emailReady } from "@/lib/email";
 import { z } from "zod";
 const input = z
   .object({
@@ -10,6 +11,7 @@ const input = z
         maintenance: z.boolean(),
         compliance: z.boolean(),
         fuel: z.boolean(),
+        email: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -38,7 +40,8 @@ export async function GET() {
           push: p?.push ?? true,
           maintenance: p?.maintenance ?? true,
           compliance: p?.compliance ?? true,
-          fuel: p?.fuel ?? false,
+          fuel: p?.fuel ?? true,
+          email: p?.email ?? false,
         },
         appearance: user?.uiPreferences || {
           density: "comfortable",
@@ -49,7 +52,7 @@ export async function GET() {
           currency: "KES",
           language: "English",
         },
-        delivery: { inApp: true, email: false, sms: false },
+        delivery: { inApp: true, email: emailReady(), sms: false },
       },
     });
   } catch {
@@ -77,8 +80,9 @@ export async function PUT(request: NextRequest) {
           where: { userId: session.user.id },
           create: {
             userId: session.user.id,
-            ...notifications,
+            // Email is sent only to people who turn it on.
             email: false,
+            ...notifications,
             sms: false,
             system: true,
           },

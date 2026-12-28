@@ -2,9 +2,19 @@ import type { Prisma } from '@prisma/client'
 import prisma from '@/lib/prisma'
 import { DRIVER_DAYS, driverHealth, measuredTanks, type DriverHealth } from '@/lib/driver-health'
 
+// The last year of fill-ups, with what both vehicle and driver health need from them.
+export const loadFills = (truck?: Prisma.TruckWhereInput) =>
+  prisma.fuelRecord.findMany({
+    where: { voidedAt: null, date: { gte: new Date(Date.now() - DRIVER_DAYS * 86400000) }, truck },
+    select: {
+      id: true, truckId: true, driverId: true, date: true, odometerReading: true, liters: true, costPerLiter: true, totalCost: true, distanceCovered: true,
+      fullTank: true, efficiencyDistance: true, efficiencyLiters: true, review: { select: { outcome: true } },
+    },
+  })
+
 // Loads what is needed to say how these drivers are doing. Fill-ups by everyone on the same
-// vehicles are read too, since they are what a driver is compared with.
-export async function loadDriverHealth(where: Prisma.DriverProfileWhereInput): Promise<Map<string, DriverHealth>> {
+// vehicles are read too, since they are what a driver is compared with; pass them if already loaded.
+export async function loadDriverHealth(where: Prisma.DriverProfileWhereInput, loaded?: Promise<Awaited<ReturnType<typeof loadFills>>>): Promise<Map<string, DriverHealth>> {
   const since = new Date(Date.now() - DRIVER_DAYS * 86400000)
   const one = { fuelRecords: { some: { driver: where } } } satisfies Prisma.TruckWhereInput
   const [drivers, trucks, fills, reviews] = await Promise.all([
@@ -19,13 +29,7 @@ export async function loadDriverHealth(where: Prisma.DriverProfileWhereInput): P
       where: { OR: [one, { drivers: { some: where } }, { assignments: { some: { driver: where } } }] },
       select: { id: true, registration: true, vehicleType: true },
     }),
-    prisma.fuelRecord.findMany({
-      where: { voidedAt: null, date: { gte: since }, truck: one },
-      select: {
-        id: true, truckId: true, driverId: true, date: true, odometerReading: true, liters: true, costPerLiter: true, totalCost: true,
-        fullTank: true, efficiencyDistance: true, efficiencyLiters: true, review: { select: { outcome: true } },
-      },
-    }),
+    loaded ?? loadFills(one),
     prisma.entryReview.findMany({
       where: { fuelRecord: { driver: where }, OR: [{ outcome: null }, { createdAt: { gte: since } }] },
       select: { outcome: true, fuelRecord: { select: { driverId: true, date: true } } },

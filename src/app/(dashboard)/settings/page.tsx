@@ -37,6 +37,7 @@ type Preferences = {
   maintenance: boolean;
   compliance: boolean;
   fuel: boolean;
+  email: boolean;
 };
 // The details given in setup, editable afterwards by the people who run the fleet.
 function FleetDetails() {
@@ -252,7 +253,7 @@ type Appearance = {
 export default function Page() {
   const { data: session } = useSession();
   const { data, error, loading, reload } = useData<{
-    settings: { notifications: Preferences; appearance: Appearance };
+    settings: { notifications: Preferences; appearance: Appearance; delivery: { email: boolean } };
   }>("/api/settings");
   const [editor, setEditor] = useState<"notifications" | "appearance" | null>(
       null,
@@ -435,14 +436,17 @@ export default function Page() {
                     [
                       "maintenance",
                       "Maintenance",
-                      "Upcoming and overdue service reminders.",
+                      "Services due, repairs that keep coming back and rising costs.",
                     ],
                     [
                       "compliance",
                       "Compliance",
-                      "Document expiry and renewal reminders.",
+                      "Vehicle documents and driving licences to renew.",
                     ],
-                    ["fuel", "Fuel", "Include fuel alerts when available."],
+                    ["fuel", "Fuel", "Vehicles and drivers using more fuel than usual."],
+                    ...(data.settings.delivery.email
+                      ? ([["email", "Morning email", "What is new, sent about 6 am. Nothing new, no email."]] as const)
+                      : []),
                   ] as const
                 ).map(([key, title, description]) => (
                   <div className="toggle-row" key={key}>
@@ -461,8 +465,9 @@ export default function Page() {
                   </div>
                 ))}
                 <p className="inline-notice">
-                  Email and SMS alert delivery are not enabled for this
-                  workspace.
+                  {data.settings.delivery.email
+                    ? "SMS alerts are not available yet."
+                    : "Email and SMS alerts are not set up for this workspace yet."}
                 </p>
               </>
             ) : (

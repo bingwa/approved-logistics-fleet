@@ -35,7 +35,7 @@ Built for Kenyan fleets specifically: Kenyan compliance documents (NTSA inspecti
 - Fuel efficiency is computed from full-to-full fills; odometer readings must not go backwards. Late receipts are placed in date order and the figures after them worked out again.
 - Every fill-up names its driver where known, and records who entered it.
 - Compliance status is calculated daily in Africa/Nairobi time; documents expiring within 30 days need attention.
-- Email and SMS alert delivery are not enabled yet; alerts are in-app only.
+- Alerts refresh every morning at 6:00 Nairobi time and appear in the app. A morning email is built but needs an email sender set up; each person turns it on for themselves. SMS is not available.
 
 ## Capabilities and Constraints
 

@@ -414,9 +414,9 @@ export function PreferencesStep({ id, onSaved, onBusyChange }: { id: string; onS
       <h3 className="onb-subhead">Alerts in your inbox</h3>
       {([
         ["push", "In-app alerts", "The bell at the top of every page."],
-        ["compliance", "Expiring documents", "From 30 days before a document runs out."],
-        ["maintenance", "Service reminders", "When a service is due or overdue."],
-        ["fuel", "Fuel", "Fuel alerts, when available."],
+        ["compliance", "Expiring documents", "From 30 days before a document or driving licence runs out."],
+        ["maintenance", "Services and repairs", "When a service is due, or a repair keeps coming back."],
+        ["fuel", "Fuel", "When a vehicle or driver uses more fuel than usual."],
       ] as const).map(([key, title, text]) => (
         <div className="toggle-row" key={key}>
           <div>

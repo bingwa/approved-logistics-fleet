@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAppSession } from '@/lib/session'
 import prisma from '@/lib/prisma'
 import { syncNotifications } from '@/lib/notifications'
+import { chosenTypes } from '@/lib/daily-alerts'
 import { z } from 'zod'
 export async function GET(){
  try{const session=await getAppSession();if(!session)return NextResponse.json({error:'Your session has ended. Sign in again to continue.'},{status:401})
- await syncNotifications(session.user.id)
- const prefs=await prisma.notificationPreference.findUnique({where:{userId:session.user.id}})
- const notifications=await prisma.notification.findMany({where:{userId:session.user.id,dismissedAt:null,type:{in:[...((prefs?.compliance??true)?['COMPLIANCE' as const]:[]),...((prefs?.maintenance??true)?['MAINTENANCE' as const]:[]),...((prefs?.fuel??false)?['FUEL' as const]:[]),'SYSTEM']}},orderBy:[{isRead:'asc'},{createdAt:'desc'}],take:100})
+ const [prefs]=await Promise.all([prisma.notificationPreference.findUnique({where:{userId:session.user.id}}),syncNotifications(session.user.id,session.user.role)])
+ const notifications=await prisma.notification.findMany({where:{userId:session.user.id,dismissedAt:null,type:{in:chosenTypes(prefs)}},orderBy:[{isRead:'asc'},{createdAt:'desc'}],take:100})
  return NextResponse.json({notifications:prefs?.push===false?[]:notifications,paused:prefs?.push===false})
  }catch{return NextResponse.json({error:'Could not load notifications. Please try again.'},{status:503})}
 }

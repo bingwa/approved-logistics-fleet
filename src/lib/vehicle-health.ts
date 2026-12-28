@@ -17,6 +17,8 @@ export type Finding = {
   step?: string
   // The form that puts it right.
   record?: { kind: 'fuel' | 'maintenance' | 'compliance'; type?: RequiredDocument }
+  // Tells one occurrence from the next, so its alert is raised again only when something happened.
+  mark?: string
 }
 export type VehicleHealth = {
   verdict: Verdict
@@ -147,6 +149,7 @@ function fuel(fills: Fill[], now: number): { finding: Finding; economy: VehicleH
 function repeats(services: Service[], now: number): Finding[] {
   const since = (days: number) => services.filter((s) => s.maintenanceCategory !== 'PREVENTIVE' && now - new Date(s.serviceDate).getTime() <= days * DAY)
   const found: Finding[] = []
+  const latest = (jobs: Service[]) => new Date(Math.max(...jobs.map((s) => new Date(s.serviceDate).getTime()))).toISOString()
   for (const area of Object.keys(WORK_AREAS) as WorkArea[]) {
     if (area === 'OIL_FILTERS' || area === 'OTHER') continue
     const on = (days: number) => since(days).filter((s) => s.workAreas.includes(area))
@@ -163,13 +166,14 @@ function repeats(services: Service[], now: number): Finding[] {
       step: garages.length === 1
         ? 'Ask the garage what keeps causing it before paying again, or get a second opinion.'
         : 'Have the cause found before paying for the same repair again.',
+      mark: area + ':' + latest(jobs),
     })
   }
   const urgent = since(RECENT).filter((s) => s.maintenanceCategory === 'EMERGENCY')
   if (!found.length && urgent.length >= 2)
     found.push({
       area: 'REPAIRS', level: 'WATCH', title: `${urgent.length} emergency repairs in 3 months`, detail: `${ksh(sum(urgent, billed))} on breakdowns.`,
-      step: 'Have it fully inspected before the next long trip.',
+      step: 'Have it fully inspected before the next long trip.', mark: 'EMERGENCY:' + latest(urgent),
     })
   if (!found.length && services.length) found.push({ area: 'REPAIRS', level: 'GOOD', title: 'No repeat repairs', detail: 'Nothing has been repaired again and again in the last 6 months.' })
   return found

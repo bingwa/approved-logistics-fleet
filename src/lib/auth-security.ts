@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import prisma from "@/lib/prisma";
+import { sendEmail } from "@/lib/email";
 import { z } from "zod";
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
@@ -54,24 +55,12 @@ export async function deliverReset(email: string, token: string) {
     );
     return;
   }
-  if (!process.env.RESEND_API_KEY || !process.env.AUTH_EMAIL_FROM)
-    throw new Error("Email unavailable");
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + process.env.RESEND_API_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.AUTH_EMAIL_FROM,
-      to: email,
-      subject: "Reset your m-fleet password",
-      text:
-        "Use this single-use link within 20 minutes to choose a new password: " +
-        link.toString() +
-        "\nIf you did not request this, ignore this email.",
-    }),
-    signal: AbortSignal.timeout(10000),
+  await sendEmail({
+    to: email,
+    subject: "Reset your m-fleet password",
+    text:
+      "Use this single-use link within 20 minutes to choose a new password: " +
+      link.toString() +
+      "\nIf you did not request this, ignore this email.",
   });
-  if (!response.ok) throw new Error("Email delivery unavailable");
 }

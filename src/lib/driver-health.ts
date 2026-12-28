@@ -13,6 +13,8 @@ export type DriverFinding = {
   step?: string
   // Where it is put right.
   open?: 'profile' | 'review'
+  // For the licence: whether it is about the class rather than the date.
+  about?: 'CLASS'
 }
 export type DriverVehicle = {
   truckId: string
@@ -118,7 +120,7 @@ function licence(driver: { licenseClass: string; licenseExpiry: string | Date; s
   const matatu = assigned?.vehicleType === 'MATATU'
   if (assigned && (matatu ? /^([AB][123]|C1|CE?)$/ : /^[AB][123]$/).test(driver.licenseClass))
     found.push({
-      area: 'LICENCE', level: 'WATCH', title: `Class ${driver.licenseClass} may not cover ${assigned.registration}`,
+      area: 'LICENCE', about: 'CLASS', level: 'WATCH', title: `Class ${driver.licenseClass} may not cover ${assigned.registration}`,
       detail: matatu ? 'A matatu normally needs a public service class: D1, D2 or D3.' : 'A truck over 3,500 kg normally needs class C1, C or CE.',
       step: 'Check the licence itself, and correct the class here if it was entered wrongly.', open: 'profile',
     })

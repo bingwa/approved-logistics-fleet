@@ -19,16 +19,14 @@ vi.mock('@/lib/auth-security', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/auth-security')>(),
   allowAttempt: async () => true,
 }))
-vi.mock('@/lib/notificationService', () => ({
-  NotificationService: { runAutomatedChecks: mocks.checks },
-}))
+vi.mock('@/lib/daily-alerts', () => ({ runDailyAlerts: mocks.checks }))
 
 import { getAppSession } from '@/lib/session'
 import { authOptions } from '@/lib/auth'
 import { GET as listTrucks, POST as createTruck } from '@/app/api/trucks/route'
 import { GET as getTruck, PUT as updateTruck } from '@/app/api/trucks/[id]/route'
 import { GET as maintenance } from '@/app/api/maintenance/route'
-import { POST as checkNotifications } from '@/app/api/notifications/check/route'
+import { GET as checkNotifications } from '@/app/api/notifications/check/route'
 
 const context = { params: Promise.resolve({ id: 'truck-1' }) }
 const vehicle = { registration: 'TEST 001', make: 'Test', model: 'Van', year: '2024', currentMileage: '100' }
@@ -146,11 +144,13 @@ describe('scheduler', () => {
   })
   it('runs only with the configured secret', async () => {
     vi.stubEnv('CRON_SECRET', 'test-secret')
-    const req = new NextRequest('http://localhost/api/notifications/check', {
-      method: 'POST', headers: { authorization: 'Bearer test-secret' },
-    })
-    expect((await checkNotifications(req)).status).toBe(200)
+    const run = () => checkNotifications(new NextRequest('http://localhost/api/notifications/check', { headers: { authorization: 'Bearer test-secret' } }))
+    mocks.checks.mockResolvedValueOnce({ people: 2, emailed: 1, failed: 0 })
+    expect((await run()).status).toBe(200)
     expect(mocks.checks).toHaveBeenCalledOnce()
+    // The scheduler's log must show it when someone was missed.
+    mocks.checks.mockResolvedValueOnce({ people: 2, emailed: 0, failed: 1 })
+    expect((await run()).status).toBe(500)
   })
 })
 
