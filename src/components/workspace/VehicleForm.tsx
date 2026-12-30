@@ -1,8 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Loader2, ArrowRight, Check } from "lucide-react";
+import { Loader2, Plus, Check } from "lucide-react";
 import { REQUIRED_DOCUMENTS, type VehicleKind } from "@/lib/compliance";
 import type { RecordRow } from "./shared";
+import { VehicleArt, vehicleKindName } from "./VehicleArt";
+import { VehiclePicture } from "./VehiclePicture";
+import { PhotoField } from "./PhotoField";
 
 const statuses = [
   ["ACTIVE", "Active · on the road"],
@@ -14,18 +17,29 @@ const statuses = [
 // Adds a vehicle, or edits one. The odometer is set once: fill-ups move it after that.
 export function VehicleForm({
   vehicle,
+  defaultType = "TRUCK",
+  quiet = false,
+  onCancel,
   onSuccess,
   onBusyChange,
   onDirtyChange,
 }: {
   vehicle?: RecordRow;
+  defaultType?: string;
+  // In setup the wizard owns the primary button, so this form's own is secondary.
+  quiet?: boolean;
+  onCancel?: () => void;
   onSuccess: () => void;
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const editing = !!vehicle;
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // Undefined until it is changed, so saving other details leaves the stored photo alone.
+    [photo, setPhoto] = useState<string | null | undefined>(undefined),
+    [type, setType] = useState(vehicle?.vehicleType || defaultType);
+  const shownPhoto = photo === undefined ? vehicle?.photoUrl : photo;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -33,11 +47,13 @@ export function VehicleForm({
     onBusyChange?.(true);
     setError("");
     const data = Object.fromEntries(new FormData(e.currentTarget));
+    // Correcting the start re-measures every fill-up, so it is sent only when it was changed.
+    if (Number(data.startingMileage) === vehicle?.startingMileage) delete data.startingMileage;
     try {
       const res = await fetch(editing ? "/api/trucks/" + encodeURIComponent(vehicle!.id) : "/api/trucks", {
         method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editing ? { ...data, year: Number(data.year) } : data),
+        body: JSON.stringify(editing ? { ...data, year: Number(data.year), photo } : { ...data, photo }),
       });
       const result = await res.json().catch(() => ({}));
       if (!res.ok)
@@ -54,14 +70,48 @@ export function VehicleForm({
   }
   return (
     <form onSubmit={submit} aria-busy={busy} onChange={() => onDirtyChange?.(true)}>
-      <div className="inline-notice">
-        {editing
-          ? "The odometer moves with each fill-up, so it is not edited here."
-          : "The starting odometer anchors future fuel records. Check it before saving."}
-      </div>
-      <div className="form-section">
+      {!quiet && (
+        <div className="inline-notice">
+          {editing
+            ? "The odometer moves with each fill-up. Correct the starting reading here only if it was entered wrong."
+            : "The starting odometer anchors future fill-ups. Check it before saving."}
+        </div>
+      )}
+      <div className={quiet ? undefined : "form-section"}>
+        <fieldset className="field choice-field" disabled={busy} aria-describedby="vehicleType-hint">
+          <legend>Vehicle type</legend>
+          <div className="choice-grid">
+            {(Object.keys(REQUIRED_DOCUMENTS) as VehicleKind[]).reverse().map((t) => (
+              <label className="choice choice-vehicle" key={t}>
+                <input
+                  type="radio"
+                  name="vehicleType"
+                  value={t}
+                  required
+                  checked={type === t}
+                  onChange={() => setType(t)}
+                />
+                <strong>{vehicleKindName(t)}</strong>
+                <VehicleArt type={t} size="md" />
+              </label>
+            ))}
+          </div>
+          <small id="vehicleType-hint">Sets the documents this vehicle must keep on file.</small>
+        </fieldset>
+        <PhotoField
+          title="Vehicle photo"
+          hint="Optional. From the side or front corner, with the number plate showing."
+          preview={<VehiclePicture type={type} photoUrl={shownPhoto} size="md" />}
+          hasPhoto={!!shownPhoto}
+          size={[960, 720]}
+          disabled={busy}
+          onChange={(next) => {
+            setPhoto(next);
+            onDirtyChange?.(true);
+          }}
+        />
         <div className="details-grid">
-          <div className="field">
+          <div className="field field-wide">
             <label htmlFor="registration">Registration</label>
             <input
               id="registration"
@@ -72,26 +122,6 @@ export function VehicleForm({
               defaultValue={vehicle?.registration}
               disabled={busy}
             />
-          </div>
-          <div className="field">
-            <label htmlFor="vehicleType">Vehicle type</label>
-            <select
-              id="vehicleType"
-              name="vehicleType"
-              required
-              defaultValue={vehicle?.vehicleType || "TRUCK"}
-              disabled={busy}
-              aria-describedby="vehicleType-hint"
-            >
-              {(Object.keys(REQUIRED_DOCUMENTS) as VehicleKind[]).map((t) => (
-                <option key={t} value={t}>
-                  {t === "TRUCK" ? "Truck" : "Matatu"}
-                </option>
-              ))}
-            </select>
-            <small id="vehicleType-hint">
-              Sets the documents this vehicle must keep on file.
-            </small>
           </div>
         </div>
         <div className="details-grid">
@@ -160,6 +190,74 @@ export function VehicleForm({
             </div>
           )}
         </div>
+        <div className="details-grid">
+          {editing && (
+            <div className="field field-wide">
+              <label htmlFor="startingMileage">Odometer when added · km</label>
+              <input
+                id="startingMileage"
+                name="startingMileage"
+                type="number"
+                required
+                min={0}
+                step={1}
+                max={2147483647}
+                defaultValue={vehicle?.startingMileage}
+                disabled={busy}
+              />
+              <small>Changing this works out the vehicle&apos;s distances again.</small>
+            </div>
+          )}
+          {(
+            [
+              ["tankCapacity", "Tank size · litres", "e.g. 200", "Helps catch fill-ups larger than the tank.", 2000, vehicle?.tankCapacity],
+              ["serviceIntervalKm", "Service every · km", "e.g. 10000", "Reminds you when a service is close.", 100000, vehicle?.serviceIntervalKm],
+            ] as const
+          ).map(([name, title, placeholder, hint, max, value]) => (
+            <div className="field" key={name}>
+              <label htmlFor={name}>
+                {title} <span className="optional-tag">Optional</span>
+              </label>
+              <input
+                id={name}
+                name={name}
+                type="number"
+                min={1}
+                max={max}
+                step={1}
+                placeholder={placeholder}
+                defaultValue={value ?? ""}
+                disabled={busy}
+              />
+              <small>{hint}</small>
+            </div>
+          ))}
+        </div>
+        <div className="details-grid">
+          {(
+            [
+              ["chassisNumber", "Chassis number", "e.g. JALFRR90KB7000123", vehicle?.chassisNumber],
+              ["engineNumber", "Engine number", "e.g. 4HK1-123456", vehicle?.engineNumber],
+            ] as const
+          ).map(([name, title, placeholder, value]) => (
+            <div className="field" key={name}>
+              <label htmlFor={name}>
+                {title} <span className="optional-tag">Optional</span>
+              </label>
+              <input
+                id={name}
+                name={name}
+                maxLength={40}
+                placeholder={placeholder}
+                defaultValue={value || ""}
+                autoCapitalize="characters"
+                autoComplete="off"
+                disabled={busy}
+              />
+              <small>From the logbook. No two vehicles can share it.</small>
+            </div>
+          ))}
+        </div>
       </div>
       {error && (
         <div className="form-feedback error" role="alert">
@@ -167,15 +265,21 @@ export function VehicleForm({
         </div>
       )}
       <div className="wizard-footer">
-        <span />
+        {onCancel ? (
+          <button type="button" className="text-action" disabled={busy} onClick={onCancel}>
+            Cancel
+          </button>
+        ) : (
+          <span />
+        )}
         <div>
-          <button className="primary-action" disabled={busy}>
+          <button className={quiet ? "secondary-action" : "primary-action"} disabled={busy}>
             {busy ? (
               <Loader2 size={16} className="spin" />
             ) : editing ? (
               <Check size={16} />
             ) : (
-              <ArrowRight size={16} />
+              <Plus size={16} />
             )}
             {busy ? "Saving vehicle…" : editing ? "Save changes" : "Add vehicle"}
           </button>

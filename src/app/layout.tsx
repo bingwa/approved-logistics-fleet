@@ -1,11 +1,12 @@
 // src/app/layout.tsx
 import './globals.css'
 import type { Metadata, Viewport } from 'next'
-import { Inter } from 'next/font/google'
+import { Geist } from 'next/font/google'
 import QueryProvider from '@/components/providers/QueryProvider'
 import SessionProvider from '@/components/providers/SessionProvider'
+import ThemeProvider from '@/components/providers/ThemeProvider'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
+const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
 
 export const metadata: Metadata = {
   title: 'm-fleet · Fleet operations',
@@ -21,8 +22,15 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#ffffff',
-  colorScheme: 'light',
+  // Content runs under the notch with safe-area padding; the keyboard shrinks the page so
+  // a form's sticky save button stays above it.
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f9fafb' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
+  ],
+  colorScheme: 'light dark',
 }
 
 export default function RootLayout({
@@ -31,13 +39,15 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className={inter.className+" "+inter.variable}>
-      <body className="bg-background text-foreground antialiased">
-        <SessionProvider>
-          <QueryProvider>
-            {children}
-          </QueryProvider>
-        </SessionProvider>
+    <html lang="en" suppressHydrationWarning className={geist.variable}>
+      <body className="antialiased">
+        <ThemeProvider>
+          <SessionProvider>
+            <QueryProvider>
+              {children}
+            </QueryProvider>
+          </SessionProvider>
+        </ThemeProvider>
       </body>
     </html>
   )

@@ -1,4 +1,5 @@
 "use client";
+import { workAreaNames } from "@/lib/work-areas";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -28,6 +29,7 @@ import {
   money,
   number,
   rate,
+  fuelPlace,
   type RecordRow,
 } from "@/components/workspace/shared";
 import type { Coverage } from "@/components/workspace/ComplianceCoverage";
@@ -125,15 +127,15 @@ export default function Page() {
     try {
       const headers =
         id === "fuel"
-          ? ["Vehicle", "Date", "Litres", "Unit cost KSh", "Total KSh", "Full tank", "Efficiency km/L"]
+          ? ["Vehicle", "Date", "Litres", "Unit cost KSh", "Total KSh", "Full tank", "Efficiency km/L", "Driver", "Filled at"]
           : id === "maintenance"
-            ? ["Vehicle", "Service date", "Service", "Vendor", "Labour KSh", "Parts KSh", "Total KSh"]
+            ? ["Vehicle", "Service date", "Service", "Worked on", "Vendor", "Labour KSh", "Parts KSh", "Total KSh"]
             : ["Vehicle", "Document", "Certificate", "Issue date", "Expiry date", "Status", "Cost KSh"];
       const values = list.map((r) =>
         id === "fuel"
-          ? [r.truck?.registration, date(r.date), r.liters, r.costPerLiter, r.totalCost, r.fullTank ? "Yes" : "No", r.efficiencyKmpl ?? ""]
+          ? [r.truck?.registration, date(r.date), r.liters, r.costPerLiter, r.totalCost, r.fullTank ? "Yes" : "No", r.efficiencyKmpl ?? "", r.driverName ?? "", fuelPlace(r)]
           : id === "maintenance"
-            ? [r.truck?.registration, date(r.serviceDate), r.description, r.vendorName, r.laborCost, r.partsCost, r.totalCost]
+            ? [r.truck?.registration, date(r.serviceDate), r.description, workAreaNames(r.workAreas), r.vendorName, r.laborCost, r.partsCost, r.totalCost]
             : [r.truck?.registration, r.documentType, r.certificateNumber, date(r.issueDate), date(r.expiryDate), r.status, r.cost],
       );
       const period = (from ? date(from) : "Start of history") + " to " + (to ? date(to) : "latest record");

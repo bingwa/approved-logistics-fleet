@@ -22,12 +22,8 @@ vi.mock("@/lib/session", () => ({
 const enabled = process.env.MFLEET_DATABASE_TESTS === "1";
 if (enabled) {
   const url = new URL(process.env.DATABASE_URL!);
-  if (
-    url.hostname !== "127.0.0.1" ||
-    url.port !== "55432" ||
-    url.pathname !== "/mfleet_dev"
-  )
-    throw new Error("Isolated local database required");
+  if (url.pathname !== "/mfleet_test")
+    throw new Error("Database tests run only against the mfleet_test database");
 }
 const id = "auth-test-" + randomUUID(),
   email = id + "@example.test",

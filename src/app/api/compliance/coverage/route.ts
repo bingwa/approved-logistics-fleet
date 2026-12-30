@@ -9,7 +9,7 @@ export const revalidate = 0
 // Per-vehicle compliance coverage: one status per vehicle, one cell per required document.
 export async function GET() {
   try {
-    if (!await getAppSession()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!await getAppSession()) return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     const [vehicles, documents] = await Promise.all([
       prisma.truck.findMany({
         where: { status: { not: 'DECOMMISSIONED' } },

@@ -16,8 +16,15 @@ model Truck {
   model               String
   year                Int
   currentMileage      Int
+  // The odometer when the vehicle was added: the first fill-up is measured from it.
+  startingMileage     Int
+  tankCapacity        Int?
+  serviceIntervalKm   Int?
   status              TruckStatus          @default(ACTIVE)
   vehicleType         VehicleType          @default(TRUCK)
+  chassisNumber       String?              @unique
+  engineNumber        String?              @unique
+  photo               TruckPhoto?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   complianceDocuments ComplianceDocument[]
@@ -25,6 +32,10 @@ model Truck {
   maintenanceRecords  MaintenanceRecord[]
   notifications       Notification[]
   spareParts          SparePart[]
+  assignments         DriverAssignment[]
+  trips               Trip[]
+  takingsTerms        TakingsTerms?
+  takings             DailyTaking[]
 
   @@map("trucks")
 }
@@ -44,7 +55,12 @@ model FuelRecord {
   fullTank          Boolean  @default(false)
   efficiencyDistance Int?
   efficiencyLiters  Float?
-  attendantName     String
+  source            FuelSource @default(STATION)
+  stationName       String?
+  // Who issued the fuel, when it came from the fleet's own tank.
+  attendantName     String?
+  driverId          String?
+  enteredById       String?
   receiptNumber     String?
   receiptUrl        String?
   voidedAt           DateTime?
@@ -53,9 +69,13 @@ model FuelRecord {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   
-  // Only truck relation - NO user relation
   truck             Truck    @relation(fields: [truckId], references: [id])
-  
+  driver            DriverProfile? @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  enteredBy         User?    @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+  review            EntryReview?
+
+  @@index([truckId, date])
+  @@index([driverId, date])
   @@map("fuel_records")
 }
 
@@ -73,6 +93,8 @@ model MaintenanceRecord {
   technicianName      String?
   mileageAtService    Int?
   nextServiceDue      DateTime?
+  nextServiceMileage  Int?
+  workAreas           WorkArea[]
   routeTaken          String?
   receiptUrl          String?
   status              MaintenanceStatus @default(SCHEDULED)
@@ -85,8 +107,37 @@ model MaintenanceRecord {
   user                User              @relation(fields: [createdBy], references: [id])
   truck               Truck             @relation(fields: [truckId], references: [id], onDelete: Cascade)
   spareParts          SparePart[]
+  review              EntryReview?
 
   @@map("maintenance_records")
+}
+
+// An entry saved although a check questioned it, kept for a fleet manager to look at.
+// It belongs to exactly one record (a check constraint in the database holds this).
+model EntryReview {
+  id                  String             @id @default(cuid())
+  fuelRecordId        String?            @unique
+  maintenanceRecordId String?            @unique
+  // What was questioned, as it was worded at the time: [{ code, message }].
+  checks              Json
+  // Why the person entering it says it is right.
+  note                String?
+  // Empty until a manager has looked.
+  outcome             ReviewOutcome?
+  reviewedAt          DateTime?
+  reviewedById        String?
+  createdAt           DateTime           @default(now())
+  fuelRecord          FuelRecord?        @relation(fields: [fuelRecordId], references: [id], onDelete: Cascade)
+  maintenanceRecord   MaintenanceRecord? @relation(fields: [maintenanceRecordId], references: [id], onDelete: Cascade)
+  reviewedBy          User?              @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([outcome, createdAt])
+  @@map("entry_reviews")
+}
+
+enum ReviewOutcome {
+  CONFIRMED
+  VOIDED
 }
 
 model SparePart {
@@ -224,6 +275,7 @@ model VerificationToken {
 
 model User {
   driverProfile DriverProfile?
+  fuelRecords FuelRecord[]
   uiPreferences Json?
   id                      String                  @id @default(cuid())
   email                   String                  @unique
@@ -240,6 +292,7 @@ model User {
   password                String?
   bio                     String?
   lastLoginAt             DateTime?
+  tourSeenAt              DateTime?
   location                String?
   role                    Role                    @default(USER)
   accounts                Account[]
@@ -251,6 +304,11 @@ model User {
   reportGenerations       ReportGeneration[]
   sessions                Session[]
   userPermissions         UserPermission[]
+  entryReviews            EntryReview[]
+  trips                   Trip[]
+  tripCosts               TripCost[]
+  tripPayments            TripPayment[]
+  takings                 DailyTaking[]
 
   @@map("users")
 }
@@ -327,6 +385,25 @@ enum TruckStatus {
   DECOMMISSIONED
 }
 
+enum FuelSource {
+  STATION
+  OWN_TANK
+}
+
+enum WorkArea {
+  OIL_FILTERS
+  ENGINE
+  BRAKES
+  TYRES
+  SUSPENSION
+  STEERING
+  CLUTCH_GEARBOX
+  COOLING
+  ELECTRICAL
+  BODY
+  OTHER
+}
+
 enum ServiceType {
   MAINTENANCE
   SERVICE
@@ -354,6 +431,52 @@ enum DocumentType {
   SPEED_GOVERNOR
 }
 // The vehicle type decides which compliance documents are required (lib/compliance.ts).
+// Photos are kept apart from the rows they belong to, so lists never load the picture itself.
+model TruckPhoto {
+  truckId   String   @id
+  data      Bytes
+  updatedAt DateTime @updatedAt
+  truck     Truck    @relation(fields: [truckId], references: [id], onDelete: Cascade)
+
+  @@map("truck_photos")
+}
+
+model DriverPhoto {
+  driverId  String        @id
+  data      Bytes
+  updatedAt DateTime      @updatedAt
+  driver    DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@map("driver_photos")
+}
+
+// The fleet's own details and how far its setup has got. One row (id "fleet") per installation.
+model FleetProfile {
+  id                 String          @id @default("fleet")
+  name               String?
+  operation          FleetOperation?
+  base               String?
+  phone              String?
+  email              String?
+  registrationNumber String?
+  kraPin             String?
+  // Most fleets fill up at stations. Only those with a tank of their own are asked about it.
+  ownFuelTank        Boolean         @default(false)
+  setupStep          Int             @default(0)
+  setupDeferredAt    DateTime?
+  setupCompletedAt   DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@map("fleet_profile")
+}
+
+enum FleetOperation {
+  LOGISTICS
+  SACCO
+  MIXED
+}
+
 enum VehicleType {
   TRUCK
   MATATU
@@ -417,6 +540,12 @@ model DriverProfile {
  phone String
  email String?
  licenseNumber String @unique
+ kraPin String? @unique
+ photo DriverPhoto?
+ fuelRecords FuelRecord[]
+ assignments DriverAssignment[]
+ trips Trip[]
+ takings DailyTaking[]
  licenseClass String
  licenseExpiry DateTime
  status String @default("AVAILABLE")
@@ -430,4 +559,192 @@ model DriverProfile {
  assignedTruck Truck? @relation(fields: [assignedTruckId], references: [id], onDelete: SetNull)
  @@index([assignedTruckId])
  @@map("driver_profiles")
+}
+
+// Who had which vehicle, and when. An open row (no end) is the current assignment.
+model DriverAssignment {
+  id        String        @id @default(cuid())
+  driverId  String
+  truckId   String
+  startedAt DateTime      @default(now())
+  endedAt   DateTime?
+  driver    DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  truck     Truck         @relation(fields: [truckId], references: [id], onDelete: Cascade)
+
+  @@index([driverId, startedAt])
+  @@index([truckId, startedAt])
+  @@map("driver_assignments")
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  // The name in lower case with single spaces, so one customer is not listed twice.
+  nameKey   String   @unique
+  createdAt DateTime @default(now())
+  trips     Trip[]
+
+  @@map("customers")
+}
+
+// One paid journey by one truck.
+model Trip {
+  id           String         @id @default(cuid())
+  truckId      String
+  driverId     String?
+  customerId   String?
+  startedOn    DateTime       @db.Date
+  // Empty while the truck is still on the road.
+  deliveredOn  DateTime?      @db.Date
+  origin       String
+  destination  String
+  cargo        String?
+  tonnes       Decimal?       @db.Decimal(8, 2)
+  distanceKm   Int?
+  deliveryNote String?
+  // Empty until a manager has entered it. The price is what the customer will pay in all.
+  priceBasis   TripPriceBasis @default(TRIP)
+  rate         Decimal?       @db.Decimal(12, 2)
+  price        Decimal?       @db.Decimal(12, 2)
+  notes        String?
+  enteredById  String?
+  voidedAt     DateTime?
+  voidReason   String?
+  voidedById   String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  truck        Truck          @relation(fields: [truckId], references: [id])
+  driver       DriverProfile? @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  customer     Customer?      @relation(fields: [customerId], references: [id])
+  enteredBy    User?          @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+  costs        TripCost[]
+  payments     TripPayment[]
+
+  @@index([truckId, startedOn])
+  @@index([driverId, startedOn])
+  @@index([customerId, startedOn])
+  @@map("trips")
+}
+
+enum TripPriceBasis {
+  TRIP
+  TONNE
+}
+
+// Money spent on a trip besides fuel and repairs, which have records of their own.
+model TripCost {
+  id          String       @id @default(cuid())
+  tripId      String
+  kind        TripCostKind
+  amount      Decimal      @db.Decimal(12, 2)
+  note        String?
+  enteredById String?
+  voidedAt    DateTime?
+  voidReason  String?
+  voidedById  String?
+  createdAt   DateTime     @default(now())
+  trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  enteredBy   User?        @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+
+  @@index([tripId])
+  @@map("trip_costs")
+}
+
+enum TripCostKind {
+  ALLOWANCE
+  TOLLS
+  LOADING
+  PARKING
+  OTHER
+}
+
+// What the customer has paid for a trip, all at once or in parts.
+model TripPayment {
+  id          String        @id @default(cuid())
+  tripId      String
+  amount      Decimal       @db.Decimal(12, 2)
+  paidOn      DateTime      @db.Date
+  method      PaymentMethod
+  reference   String?
+  enteredById String?
+  voidedAt    DateTime?
+  voidReason  String?
+  voidedById  String?
+  createdAt   DateTime      @default(now())
+  trip        Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  enteredBy   User?         @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+
+  @@index([tripId])
+  @@map("trip_payments")
+}
+
+enum PaymentMethod {
+  MPESA
+  BANK
+  CHEQUE
+  CASH
+}
+
+// How one matatu hands over its money. Each day keeps a copy, so a change never rewrites the past.
+model TakingsTerms {
+  truckId       String       @id
+  basis         TakingsBasis
+  dailyTarget   Decimal?     @db.Decimal(12, 2)
+  // Fuel the crew pays for out of the fares is not a cost to the owner.
+  crewBuysFuel  Boolean
+  updatedAt     DateTime     @updatedAt
+  truck         Truck        @relation(fields: [truckId], references: [id], onDelete: Cascade)
+
+  @@map("takings_terms")
+}
+
+enum TakingsBasis {
+  // The crew hands over an agreed amount and keeps the rest.
+  TARGET
+  // The crew hands over every fare and is paid from it.
+  ALL
+}
+
+// One matatu, one day. A second one for the same day is refused by the database
+// (takings_one_per_day, which Prisma cannot describe because it leaves out void records).
+model DailyTaking {
+  id           String         @id @default(cuid())
+  truckId      String
+  day          DateTime       @db.Date
+  worked       Boolean        @default(true)
+  basis        TakingsBasis
+  target       Decimal?       @db.Decimal(12, 2)
+  amount       Decimal        @db.Decimal(12, 2)
+  crewBuysFuel Boolean
+  // Paid out of the takings, when every fare is handed over.
+  crewPay      Decimal        @default(0) @db.Decimal(12, 2)
+  fees         Decimal        @default(0) @db.Decimal(12, 2)
+  driverId     String?
+  conductor    String?
+  reason       TakingsReason?
+  note         String?
+  enteredById  String?
+  voidedAt     DateTime?
+  voidReason   String?
+  voidedById   String?
+  createdAt    DateTime       @default(now())
+  truck        Truck          @relation(fields: [truckId], references: [id])
+  driver       DriverProfile? @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  enteredBy    User?          @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+
+  @@index([truckId, day])
+  @@index([driverId, day])
+  @@index([day])
+  @@map("daily_takings")
+}
+
+// Why a day fell short of its target, or was not worked at all.
+enum TakingsReason {
+  BREAKDOWN
+  SERVICE
+  FEW_PASSENGERS
+  TRAFFIC_OR_WEATHER
+  POLICE
+  CREW_ABSENT
+  OTHER
 }

@@ -1,25 +1,19 @@
-// src/app/api/notifications/check/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { NotificationService } from '@/lib/notificationService'
+import { runDailyAlerts } from '@/lib/daily-alerts'
 
-export async function POST(request: NextRequest) {
+export const dynamic = 'force-dynamic'
+
+// Run once a day by the scheduler (vercel.json), which signs its request with CRON_SECRET.
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`)
+    return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
   try {
-    const secret = process.env.CRON_SECRET
-    if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-    // This endpoint can be called by a cron job or scheduler
-    await NotificationService.runAutomatedChecks()
-
-    return NextResponse.json({
-      success: true,
-      message: 'Automated notification checks completed'
-    })
+    const result = await runDailyAlerts()
+    return NextResponse.json({ success: !result.failed, ...result }, { status: result.failed ? 500 : 200 })
   } catch (error) {
-    console.error('Error running automated checks:', error)
-    return NextResponse.json(
-      { error: 'Failed to run automated checks' },
-      { status: 500 }
-    )
+    console.error('Daily alerts could not run', error)
+    return NextResponse.json({ error: 'Alerts could not be refreshed. Please try again.' }, { status: 500 })
   }
 }
+export const POST = GET

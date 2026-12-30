@@ -19,16 +19,17 @@ vi.mock('@/lib/auth-security', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/auth-security')>(),
   allowAttempt: async () => true,
 }))
-vi.mock('@/lib/notificationService', () => ({
-  NotificationService: { runAutomatedChecks: mocks.checks },
-}))
+vi.mock('@/lib/daily-alerts', () => ({ runDailyAlerts: mocks.checks }))
 
 import { getAppSession } from '@/lib/session'
+import type { NextApiRequest, NextApiResponse } from 'next'
+import { decode, encode } from 'next-auth/jwt'
 import { authOptions } from '@/lib/auth'
+import { GET as attachment } from '@/app/api/files/[name]/route'
 import { GET as listTrucks, POST as createTruck } from '@/app/api/trucks/route'
 import { GET as getTruck, PUT as updateTruck } from '@/app/api/trucks/[id]/route'
 import { GET as maintenance } from '@/app/api/maintenance/route'
-import { POST as checkNotifications } from '@/app/api/notifications/check/route'
+import { GET as checkNotifications } from '@/app/api/notifications/check/route'
 
 const context = { params: Promise.resolve({ id: 'truck-1' }) }
 const vehicle = { registration: 'TEST 001', make: 'Test', model: 'Van', year: '2024', currentMileage: '100' }
@@ -74,6 +75,59 @@ describe('account access', () => {
   })
 })
 
+// Through next-auth itself, since it is what decides whether the cookie survives.
+describe('a sign-in while the database is away', () => {
+  const secret = 'test-secret', name = 'next-auth.session-token'
+  const read = async (token: string) => {
+    const { getServerSession } = await vi.importActual<typeof import('next-auth')>('next-auth')
+    let sent: string[] = []
+    const res = { getHeader: () => sent, setHeader: (_: string, value: string[]) => { sent = value } }
+    const session = await getServerSession({ headers: {}, cookies: { [name]: token } } as unknown as NextApiRequest, res as unknown as NextApiResponse,
+      { ...authOptions, secret, logger: { error() {} } })
+    return { user: session?.user, cookie: sent.map(c => c.split(';')[0].split('=')).find(([key]) => key === name)![1] }
+  }
+  const signIn = () => encode({ secret, token: { sub: 'user-1', role: 'MANAGER', authVersion: 2 } })
+  const account = { isActive: true, role: 'MANAGER', authVersion: 2, name: 'Test', email: 'synthetic@example.test' }
+  const away = () => mocks.prisma.user.findUnique.mockRejectedValueOnce(new Error("Can't reach database server"))
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+
+  it('is kept, and works again once the database is back', async () => {
+    away()
+    const during = await read(await signIn())
+    expect(during.user).toMatchObject({ id: 'user-1', role: 'MANAGER' })
+    expect(await decode({ secret, token: during.cookie })).toMatchObject({ sub: 'user-1', authVersion: 2 })
+    mocks.prisma.user.findUnique.mockResolvedValueOnce(account)
+    expect((await read(during.cookie)).user).toMatchObject({ id: 'user-1', role: 'MANAGER' })
+  })
+  it.each([
+    ['disabled', { ...account, isActive: false }], ['deleted', null], ['given a new password', { ...account, authVersion: 3 }],
+  ])('still ends at the next check when the account was %s meanwhile', async (_, now) => {
+    away()
+    const { cookie } = await read(await signIn())
+    mocks.prisma.user.findUnique.mockResolvedValueOnce(now)
+    const after = await read(cookie)
+    expect(after.user).toMatchObject({ id: '' })
+    expect((await decode({ secret, token: after.cookie }))?.sub).toBe('')
+  })
+  it('takes a changed role at the next check', async () => {
+    away()
+    const { cookie } = await read(await signIn())
+    mocks.prisma.user.findUnique.mockResolvedValueOnce({ ...account, role: 'VIEWER' })
+    expect((await read(cookie)).user?.role).toBe('VIEWER')
+  })
+  it('opens nothing meanwhile, and does not say the session has ended', async () => {
+    signedIn()
+    mocks.prisma.user.findUnique.mockRejectedValue(new Error("Can't reach database server"))
+    const file = { params: Promise.resolve({ name: '00000000-0000-0000-0000-000000000000.pdf' }) }
+    const replies = await Promise.all([listTrucks(), getTruck(request(undefined, 'GET'), context), maintenance(request(undefined, 'GET')), attachment(request(undefined, 'GET'), file)])
+    for (const reply of replies) {
+      expect(reply.status).toBeGreaterThanOrEqual(500)
+      expect(await reply.text()).not.toContain('session has ended')
+    }
+    expect(mocks.prisma.truck.findMany).not.toHaveBeenCalled()
+  })
+})
+
 describe('protected routes', () => {
   it('denies anonymous truck list, detail, create, update and maintenance', async () => {
     const responses = await Promise.all([
@@ -101,7 +155,7 @@ describe('protected routes', () => {
     mocks.prisma.truck.update.mockResolvedValue({ id: 'truck-1' })
     expect((await createTruck(request(vehicle))).status).toBe(201)
     expect(mocks.prisma.truck.create).toHaveBeenCalledWith({
-      data: { ...vehicle, year: 2024, currentMileage: 100, vehicleType: 'TRUCK', status: 'ACTIVE' },
+      data: { ...vehicle, year: 2024, currentMileage: 100, startingMileage: 100, vehicleType: 'TRUCK', status: 'ACTIVE' },
     })
     expect((await updateTruck(request({ make: 'Changed' }, 'PUT'), context)).status).toBe(200)
     expect(mocks.prisma.truck.update).toHaveBeenCalledWith({
@@ -146,11 +200,13 @@ describe('scheduler', () => {
   })
   it('runs only with the configured secret', async () => {
     vi.stubEnv('CRON_SECRET', 'test-secret')
-    const req = new NextRequest('http://localhost/api/notifications/check', {
-      method: 'POST', headers: { authorization: 'Bearer test-secret' },
-    })
-    expect((await checkNotifications(req)).status).toBe(200)
+    const run = () => checkNotifications(new NextRequest('http://localhost/api/notifications/check', { headers: { authorization: 'Bearer test-secret' } }))
+    mocks.checks.mockResolvedValueOnce({ people: 2, emailed: 1, failed: 0 })
+    expect((await run()).status).toBe(200)
     expect(mocks.checks).toHaveBeenCalledOnce()
+    // The scheduler's log must show it when someone was missed.
+    mocks.checks.mockResolvedValueOnce({ people: 2, emailed: 0, failed: 1 })
+    expect((await run()).status).toBe(500)
   })
 })
 

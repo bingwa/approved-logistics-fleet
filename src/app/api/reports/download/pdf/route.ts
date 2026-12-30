@@ -1,19 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAppSession } from '@/lib/session'
 import { formatKSH } from '@/lib/utils'
+import prisma from '@/lib/prisma'
+import { FLEET_ID } from '@/lib/fleet-profile'
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export async function POST(request: NextRequest) {
   try {
     const session = await getAppSession()
     if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return NextResponse.json({ error: 'Your session has ended. Sign in again to continue.' }, { status: 401 })
     }
 
     const { report, selectedColumns } = await request.json()
 
     if (!report) {
-      return NextResponse.json({ error: 'No report data provided' }, { status: 400 })
+      return NextResponse.json({ error: 'There is nothing to export for this period.' }, { status: 400 })
     }
+
+    // The report carries the fleet's own name and registration, as entered in setup.
+    const fleet = await prisma.fleetProfile.findUnique({ where: { id: FLEET_ID } })
+    const fleetName = escapeHtml(fleet?.name || 'm-fleet')
+    const fleetDetails = [
+      fleet?.base, fleet?.phone, fleet?.email,
+      fleet?.registrationNumber && 'Reg. ' + fleet.registrationNumber,
+      fleet?.kraPin && 'KRA PIN ' + fleet.kraPin,
+    ].filter((v): v is string => !!v).map(escapeHtml).join(' &middot; ')
 
     // MINIMAL, CLEAN REPORT DESIGN - No excessive graphics
     const pdfHtml = `
@@ -233,8 +246,9 @@ export async function POST(request: NextRequest) {
     <div class="container">
         <!-- MINIMAL HEADER -->
         <div class="header">
-            <h1>FLEETMANAGER</h1>
+            <h1>${fleetName}</h1>
             <h2>Fleet Management Report</h2>
+            ${fleetDetails ? `<p>${fleetDetails}</p>` : ''}
 
             <div class="header-meta">
                 <span><strong>Generated:</strong> ${new Date(report.metadata.generatedAt).toLocaleDateString()}</span>
@@ -414,6 +428,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('PDF generation error:', error)
-    return NextResponse.json({ error: 'Failed to generate PDF' }, { status: 500 })
+    return NextResponse.json({ error: 'The PDF could not be created. Please try again.' }, { status: 500 })
   }
 }

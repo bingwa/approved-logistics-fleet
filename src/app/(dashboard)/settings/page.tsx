@@ -6,6 +6,7 @@ import {
   Settings as SettingsIcon,
   Globe as GlobeIcon,
   Bell,
+  Building2,
   Users,
   Loader2,
   ShieldCheck,
@@ -27,12 +28,85 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
+import { FormDialog } from "@/components/workspace/FormDialog";
+import { FleetProfileForm, type FleetProfile } from "@/components/setup/FleetProfileForm";
+import { OPERATIONS } from "@/lib/fleet-profile";
 type Preferences = {
   push: boolean;
   maintenance: boolean;
   compliance: boolean;
   fuel: boolean;
+  email: boolean;
 };
+// The details given in setup, editable afterwards by the people who run the fleet.
+function FleetDetails() {
+  const router = useRouter();
+  const { data, error, reload } = useData<{ fleet: FleetProfile | null }>("/api/setup");
+  const [open, setOpen] = useState(false),
+    [busy, setBusy] = useState(false);
+  const fleet = data?.fleet;
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <h2>Fleet details</h2>
+        <Building2 size={20} />
+      </div>
+      <p>
+        Your fleet&apos;s name and type, with the contact and registration details
+        printed on reports.
+      </p>
+      <footer>
+        <span className="settings-summary">
+          {error
+            ? "Could not be loaded"
+            : fleet?.name
+              ? fleet.name + " · " + (OPERATIONS.find((o) => o.value === fleet.operation)?.title || "")
+              : data
+                ? "Not added yet"
+                : "Loading…"}
+        </span>
+        <button className="secondary-action" disabled={!data} onClick={() => setOpen(true)}>
+          {fleet?.name ? "Edit details" : "Add details"}
+        </button>
+      </footer>
+      <FormDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        busy={busy}
+        noun="change"
+        title="Fleet details"
+        description="Shown across the workspace and on printed reports."
+      >
+        {(markDirty) => (
+          <>
+            <FleetProfileForm
+              id="fleet-details"
+              fleet={fleet ?? null}
+              onBusyChange={setBusy}
+              onDirtyChange={markDirty}
+              onSaved={() => {
+                setOpen(false);
+                reload();
+                router.refresh();
+                toast.success("Fleet details saved");
+              }}
+            />
+            <div className="wizard-footer">
+              <span />
+              <div>
+                <button className="primary-action" form="fleet-details" disabled={busy}>
+                  {busy ? <Loader2 size={16} className="spin" /> : <Check size={16} />}
+                  {busy ? "Saving…" : "Save details"}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </FormDialog>
+    </section>
+  );
+}
 type Access = { id: string; name: string; email: string; createdAt: string };
 function AccessRequests() {
   const { data, error, loading, reload } = useData<{ requests: Access[] }>(
@@ -179,7 +253,7 @@ type Appearance = {
 export default function Page() {
   const { data: session } = useSession();
   const { data, error, loading, reload } = useData<{
-    settings: { notifications: Preferences; appearance: Appearance };
+    settings: { notifications: Preferences; appearance: Appearance; delivery: { email: boolean } };
   }>("/api/settings");
   const [editor, setEditor] = useState<"notifications" | "appearance" | null>(
       null,
@@ -234,6 +308,7 @@ export default function Page() {
     <>
       <PageHeader subtitle="Account, alerts and viewing preferences" />
       <div className="settings-cards">
+        {["ADMIN", "MANAGER"].includes(session?.user.role || "") && <FleetDetails />}
         <section className="panel">
           <div className="panel-heading">
             <h2>Notifications</h2>
@@ -361,14 +436,17 @@ export default function Page() {
                     [
                       "maintenance",
                       "Maintenance",
-                      "Upcoming and overdue service reminders.",
+                      "Services due, repairs that keep coming back and rising costs.",
                     ],
                     [
                       "compliance",
                       "Compliance",
-                      "Document expiry and renewal reminders.",
+                      "Vehicle documents and driving licences to renew.",
                     ],
-                    ["fuel", "Fuel", "Include fuel alerts when available."],
+                    ["fuel", "Fuel", "Vehicles and drivers using more fuel than usual."],
+                    ...(data.settings.delivery.email
+                      ? ([["email", "Morning email", "What is new, sent about 6 am. Nothing new, no email."]] as const)
+                      : []),
                   ] as const
                 ).map(([key, title, description]) => (
                   <div className="toggle-row" key={key}>
@@ -387,8 +465,9 @@ export default function Page() {
                   </div>
                 ))}
                 <p className="inline-notice">
-                  Email and SMS alert delivery are not enabled for this
-                  workspace.
+                  {data.settings.delivery.email
+                    ? "SMS alerts are not available yet."
+                    : "Email and SMS alerts are not set up for this workspace yet."}
                 </p>
               </>
             ) : (

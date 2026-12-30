@@ -1,4 +1,5 @@
 "use client";
+import { DOCUMENT_LABELS, type RequiredDocument } from "@/lib/compliance";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -26,7 +27,9 @@ export const date = (v: unknown) =>
         timeZone: "Africa/Nairobi",
       })
     : "Not recorded";
+// Documents carry their proper names (NTSA inspection, TGL licence); other codes read as words.
 export const label = (v: unknown) =>
+  DOCUMENT_LABELS[v as RequiredDocument] ||
   String(v || "Not recorded")
     .replaceAll("_", " ")
     .toLowerCase()
@@ -34,7 +37,8 @@ export const label = (v: unknown) =>
 export async function read<T>(url: string): Promise<T> {
   const res = await fetch(url, {
     cache: "no-store",
-    signal: AbortSignal.timeout(30000),
+    // In development the first request to a route waits for it to compile, which can pass 30s.
+    signal: AbortSignal.timeout(process.env.NODE_ENV === "development" ? 120000 : 30000),
   });
   if (res.status === 401) {
     window.location.assign("/auth/signin");
@@ -48,6 +52,24 @@ export async function read<T>(url: string): Promise<T> {
   return body;
 }
 // Pass null to skip the request (e.g. data a page only needs for some kinds).
+// The same verb opens a form everywhere: the page button, the New record menu and the dialog title.
+export const addLabel = (kind: string) =>
+  ({
+    vehicles: "Add vehicle",
+    fuel: "Record fill-up",
+    maintenance: "Log service",
+    compliance: "Add document",
+  })[kind] || "Add record";
+
+// One confirmation per kind of record, so the toast names what was actually saved.
+export const savedMessage = (kind: string) =>
+  ({
+    vehicles: "Vehicle added",
+    fuel: "Fill-up saved",
+    maintenance: "Service record saved",
+    compliance: "Document saved. Coverage is updated.",
+  })[kind] || "Saved";
+
 export function useData<T>(url: string | null) {
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState(""),
@@ -129,6 +151,9 @@ const tones: Record<string, Tone> = {
   ACTIVE: "ok", VALID: "ok", COMPLETED: "ok", FULL: "ok", AVAILABLE: "ok",
   EXPIRING: "warn", PENDING: "warn", MAINTENANCE: "warn", CORRECTIVE: "warn", HIGH: "warn",
   EXPIRED: "bad", EMERGENCY: "bad", CRITICAL: "bad", MISSING: "bad",
+  CONFIRMED: "ok", GOOD: "ok", WATCH: "warn", ACT: "bad",
+  PAID: "ok", DELIVERED: "ok", UNPAID: "warn", PART_PAID: "warn", NO_PRICE: "warn", ON_ROAD: "info",
+  MET: "ok", RECORDED: "ok", SHORT: "warn",
   COVERED: "ok", DUE_SOON: "warn", NO_EXPIRY: "warn", NOT_COVERED: "bad", OVERDUE: "bad",
   SCHEDULED: "info", IN_PROGRESS: "info", ON_DUTY: "info", PREVENTIVE: "info", SERVICE: "info", MEDIUM: "info",
 };
@@ -167,6 +192,9 @@ export function exportCsv(name: string, columns: string[], rows: unknown[][]) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// Where the fuel came from, in words.
+export const fuelPlace = (r: RecordRow) =>
+  r.source === "OWN_TANK" ? "Our own tank" : r.stationName || "Filling station";
 export type RecordRow = {
   id: string;
   registration?: string;
@@ -186,16 +214,20 @@ export type RecordRow = {
   issueDate?: string;
   costPerLiter?: number;
   efficiencyKmpl?: number;
-  attendantName?: string;
+  attendantName?: string | null;
+  source?: "STATION" | "OWN_TANK";
+  stationName?: string | null;
+  driverId?: string | null;
+  enteredByName?: string | null;
   route?: string;
   fuelType?: string;
   liters?: number;
   totalCost?: number;
   cost?: number;
   pricePerLiter?: number;
-  fuelStation?: string;
-  driverName?: string;
+  driverName?: string | null;
   odometer?: number;
+  odometerReading?: number;
   currentOdometer?: number;
   fullTank?: boolean;
   fuelEfficiency?: number;
@@ -210,8 +242,21 @@ export type RecordRow = {
   issuingAuthority?: string;
   status?: string;
   vehicleType?: "TRUCK" | "MATATU";
+  chassisNumber?: string | null;
+  engineNumber?: string | null;
+  photoUrl?: string | null;
+  startingMileage?: number;
+  tankCapacity?: number | null;
+  serviceIntervalKm?: number | null;
+  createdAt?: string;
+  lastFillAt?: string;
+  mileageAtService?: number | null;
+  nextServiceDue?: string | null;
+  nextServiceMileage?: number | null;
+  workAreas?: string[];
   truckId?: string;
   current?: boolean;
+  review?: { outcome: "CONFIRMED" | "VOIDED" | null; checks: { code: string; message: string }[] } | null;
   notes?: string;
   documentUrl?: string;
   receiptUrl?: string;

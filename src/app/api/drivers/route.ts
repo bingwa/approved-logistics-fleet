@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppSession } from "@/lib/session";
 import prisma from "@/lib/prisma";
-import { driverInput } from "@/lib/driver-validation";
+import { driverInput, duplicateDriver } from "@/lib/driver-validation";
 import { Prisma } from "@prisma/client";
 export async function GET() {
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     const manage = ["ADMIN", "MANAGER"].includes(session.user.role);
     const drivers = await prisma.driverProfile.findMany({
       where: manage ? {} : { userId: session.user.id },
       include: {
         assignedTruck: {
-          select: { id: true, registration: true, make: true, model: true },
+          select: { id: true, registration: true, make: true, model: true, vehicleType: true },
         },
+        photo: { select: { updatedAt: true } },
       },
       orderBy: { fullName: "asc" },
     });
@@ -24,7 +25,15 @@ export async function GET() {
           select: { id: true, name: true, email: true },
         })
       : [];
-    return NextResponse.json({ drivers, canManage: manage, accounts });
+    return NextResponse.json({
+      // The photo's own address, new whenever the photo changes; the picture is fetched separately.
+      drivers: drivers.map(({ photo, ...driver }) => ({
+        ...driver,
+        photoUrl: photo ? `/api/drivers/${driver.id}/photo?v=${photo.updatedAt.getTime()}` : null,
+      })),
+      canManage: manage,
+      accounts,
+    });
   } catch {
     return NextResponse.json(
       { error: "Driver profiles could not be loaded" },
@@ -36,7 +45,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getAppSession();
     if (!session)
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Your session has ended. Sign in again to continue." }, { status: 401 });
     if (!["ADMIN", "MANAGER"].includes(session.user.role))
       return NextResponse.json(
         { error: "Only fleet managers can create driver profiles" },
@@ -60,12 +69,19 @@ export async function POST(request: NextRequest) {
         { error: "Choose an active driver account" },
         { status: 400 },
       );
-    const driver = await prisma.driverProfile.create({ data: parsed.data });
+    const { photo, ...profile } = parsed.data;
+    const driver = await prisma.driverProfile.create({
+      data: {
+        ...profile,
+        ...(photo ? { photo: { create: { data: photo } } } : {}),
+        ...(profile.assignedTruckId ? { assignments: { create: { truckId: profile.assignedTruckId } } } : {}),
+      },
+    });
     return NextResponse.json({ driver }, { status: 201 });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
       return NextResponse.json(
-        { error: "A driver with this licence number already exists" },
+        { error: duplicateDriver(e) },
         { status: 409 },
       );
     return NextResponse.json(

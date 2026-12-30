@@ -38,14 +38,17 @@ const copy = {
     "Update password",
   ],
 };
-export function Brand() {
+export function Brand({ tagline = "Fleet operations" }: { tagline?: string }) {
   return (
     <Link href="/" className="brand" aria-label="m-fleet home">
       <span className="brand-mark">
         <i />
         <i />
       </span>
-      <span className="brand-name">m-fleet</span>
+      <span className="brand-copy">
+        <span className="brand-name">m-fleet</span>
+        <span className="brand-tagline" title={tagline}>{tagline}</span>
+      </span>
     </Link>
   );
 }
@@ -120,7 +123,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         }
         if (!result?.ok)
           throw new Error("Sign-in is unavailable. Please try again.");
-        router.replace("/dashboard");
+        router.replace("/");
         router.refresh();
       } else {
         const endpoint =

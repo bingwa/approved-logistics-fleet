@@ -6,10 +6,10 @@ import {
   ArrowUpRight,
   ChevronDown,
   Fuel,
+  Pencil,
   Plus,
   RotateCw,
   ShieldCheck,
-  UserRound,
   Wrench,
 } from "lucide-react";
 import {
@@ -19,12 +19,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { vehicleKindName } from "./VehicleArt";
+import { VehiclePicture } from "./VehiclePicture";
+import { VehicleForm } from "./VehicleForm";
+import { DriverAvatar } from "./DriverPhoto";
 import { DOCUMENT_LABELS, type CoverageCell } from "@/lib/compliance";
-import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
+import type { VehicleService } from "@/lib/fleet-metrics";
+import type { VehicleHealth as Health } from "@/lib/vehicle-health";
+import { VehicleHealth } from "./VehicleHealth";
+import { workAreaNames } from "@/lib/work-areas";
 import { ActivityForm } from "./ActivityForm";
 import { FormDialog } from "./FormDialog";
 import type { Coverage } from "./ComplianceCoverage";
-import { Empty, Failure, Loading, Status, date, label, money, number, rate, useData, type RecordRow } from "./shared";
+import { Empty, Failure, Loading, Status, date, label, money, number, savedMessage, addLabel, useData, type RecordRow } from "./shared";
 import { toast } from "sonner";
 
 type Part = { totalPrice?: number };
@@ -32,7 +39,8 @@ type Detail = RecordRow & {
   fuelRecords: RecordRow[];
   maintenanceRecords: (RecordRow & { spareParts?: Part[] })[];
 };
-type DriverRow = { id: string; fullName: string; phone: string; licenseExpiry: string; status: string; assignedTruckId?: string | null };
+type DriverRow = {
+  photoUrl?: string | null; id: string; fullName: string; phone: string; licenseExpiry: string; status: string; assignedTruckId?: string | null };
 type Kind = "fuel" | "maintenance" | "compliance";
 
 const days = (n: number) => Math.abs(n) + (Math.abs(n) === 1 ? " day" : " days");
@@ -58,11 +66,13 @@ const cellDetail = (c: CoverageCell) =>
 export function VehicleProfile({ id }: { id: string }) {
   const { data: session } = useSession();
   const canAdd = !!session && session.user.role !== "VIEWER";
-  const truck = useData<{ truck: Detail }>("/api/trucks/" + encodeURIComponent(id));
+  const truck = useData<{ truck: Detail; service: VehicleService; health: Health }>("/api/trucks/" + encodeURIComponent(id));
   const coverage = useData<Coverage>("/api/compliance/coverage");
   const drivers = useData<{ drivers: DriverRow[] }>("/api/drivers");
   const [form, setForm] = useState<{ kind: Kind; type?: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const canManage = ["ADMIN", "MANAGER"].includes(session?.user.role || "");
+  const [editing, setEditing] = useState(false);
   const v = truck.data?.truck;
   const header = (
     <PageHeader
@@ -70,6 +80,12 @@ export function VehicleProfile({ id }: { id: string }) {
       subtitle={v ? `${v.registration} · ${[v.make, v.model].join(" ")}` : "Vehicle profile"}
       actions={
         <>
+          {canManage && v && (
+            <button className="secondary-action" onClick={() => setEditing(true)} aria-label={"Edit " + v.registration}>
+              <Pencil size={15} aria-hidden="true" />
+              <span className="action-label">Edit</span>
+            </button>
+          )}
           {canAdd && v && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -120,32 +136,25 @@ export function VehicleProfile({ id }: { id: string }) {
         <Failure error={truck.error || "This vehicle could not be found."} retry={truck.reload} />
       </>
     );
+  const { service: schedule, health } = truck.data!;
   const cover = coverage.data?.vehicles.find((c) => c.truckId === v.id);
-  const economy = fuelEconomy(
-    [{ id: v.id, registration: String(v.registration) }],
-    v.fuelRecords.map((f) => ({ ...f, truckId: v.id, date: String(f.date), liters: Number(f.liters) })),
-  );
   const services = v.maintenanceRecords.map((s) => ({
     ...s,
     totalCost: Number(s.laborCost || 0) + (s.spareParts || []).reduce((n, p) => n + Number(p.totalPrice || 0), 0),
   }));
-  const schedule = serviceSchedule(
-    [{ id: v.id, registration: String(v.registration) }],
-    services.map((s) => ({ ...s, truckId: v.id, serviceDate: String(s.serviceDate) })),
-  ).vehicles[0];
   const crew = (drivers.data?.drivers || []).filter((d) => d.assignedTruckId === v.id);
-  const mine = economy.vehicles[0];
   function saved() {
+    if (form) toast.success(savedMessage(form.kind));
     setForm(null);
     truck.reload();
     coverage.reload();
-    toast.success("Record saved");
   }
   return (
     <>
       {header}
       <section className="panel vehicle-identity" aria-label="Vehicle summary">
         <div className="identity-plate">
+          <VehiclePicture type={v.vehicleType} photoUrl={v.photoUrl} size="lg" label={v.photoUrl ? `Photo of ${v.registration}` : vehicleKindName(v.vehicleType)} />
           <span className="plate plate-xl">{v.registration}</span>
           <div className="identity-status">
             <Status value={v.status || "ACTIVE"} />
@@ -155,7 +164,7 @@ export function VehicleProfile({ id }: { id: string }) {
         <dl className="identity-facts">
           <div>
             <dt>Type</dt>
-            <dd>{v.vehicleType === "MATATU" ? "Matatu" : "Truck"}</dd>
+            <dd>{vehicleKindName(v.vehicleType)}</dd>
           </div>
           <div>
             <dt>Make & model</dt>
@@ -170,21 +179,24 @@ export function VehicleProfile({ id }: { id: string }) {
             <dd>{number(v.currentMileage)} km</dd>
           </div>
           <div>
-            <dt>Fuel economy</dt>
-            <dd>{mine.kmpl !== null ? number(mine.kmpl) + " km/L" : "Not measured yet"}</dd>
+            <dt>Chassis number</dt>
+            <dd>{v.chassisNumber || "Not recorded"}</dd>
           </div>
           <div>
-            <dt>Next service</dt>
-            <dd>
-              {schedule.daysToDue === null
-                ? "Not scheduled"
-                : schedule.daysToDue < 0
-                  ? days(schedule.daysToDue) + " overdue"
-                  : "In " + days(schedule.daysToDue)}
-            </dd>
+            <dt>Engine number</dt>
+            <dd>{v.engineNumber || "Not recorded"}</dd>
+          </div>
+          <div>
+            <dt>Tank size</dt>
+            <dd>{v.tankCapacity ? number(v.tankCapacity) + " L" : "Not recorded"}</dd>
+          </div>
+          <div>
+            <dt>Service every</dt>
+            <dd>{v.serviceIntervalKm ? number(v.serviceIntervalKm) + " km" : "Not set"}</dd>
           </div>
         </dl>
       </section>
+      <VehicleHealth health={health} canAdd={canAdd} onRecord={setForm} />
       <div className="profile-grid">
         <section className="panel" aria-labelledby="profile-compliance">
           <div className="panel-heading">
@@ -196,7 +208,7 @@ export function VehicleProfile({ id }: { id: string }) {
           {coverage.loading ? (
             <Loading />
           ) : !cover ? (
-            <Empty title="Coverage unavailable" text="Compliance coverage could not be calculated for this vehicle." />
+            <Empty title="Coverage unavailable" text="Compliance coverage could not be loaded for this vehicle. Refresh the page to try again." />
           ) : (
             <ul className="profile-list">
               {cover.cells.map((c) => (
@@ -227,12 +239,12 @@ export function VehicleProfile({ id }: { id: string }) {
         <section className="panel" aria-labelledby="profile-fuel">
           <div className="panel-heading">
             <h2 id="profile-fuel">Fuel</h2>
-            <span className="meta-tag">
-              {mine.kshPerKm !== null ? rate(mine.kshPerKm) + " per km" : "Cost per km not measured"}
-            </span>
+            <Link className="text-action" href="/fuel">
+              All fill-ups <ArrowUpRight size={14} />
+            </Link>
           </div>
           {!v.fuelRecords.length ? (
-            <Empty title="No fill-ups yet" text="Record a full-tank fill twice to measure this vehicle's economy." />
+            <Empty title="No fill-ups yet" text="Fuel economy is measured between two full-tank fill-ups. Record one to start." />
           ) : (
             <ul className="profile-list">
               {v.fuelRecords.map((f) => (
@@ -264,9 +276,9 @@ export function VehicleProfile({ id }: { id: string }) {
               {services.map((s) => (
                 <li key={s.id}>
                   <div>
-                    <strong>{label(s.serviceType)} · {label(s.maintenanceCategory)}</strong>
+                    <strong>{workAreaNames(s.workAreas) || label(s.serviceType)}</strong>
                     <small>
-                      {date(s.serviceDate)} · {s.vendorName}
+                      {label(s.maintenanceCategory)} · {date(s.serviceDate)} · {s.vendorName}
                     </small>
                   </div>
                   <span className="profile-figure">{money(s.totalCost)}</span>
@@ -291,9 +303,7 @@ export function VehicleProfile({ id }: { id: string }) {
               {crew.map((d) => (
                 <li key={d.id}>
                   <Link href={"/drivers/" + d.id} className="profile-driver">
-                    <span className="avatar" aria-hidden="true">
-                      <UserRound size={16} />
-                    </span>
+                    <DriverAvatar name={d.fullName} photoUrl={d.photoUrl} small />
                     <span>
                       <strong>{d.fullName}</strong>
                       <small>
@@ -316,13 +326,11 @@ export function VehicleProfile({ id }: { id: string }) {
         description={<>For {v.registration}. Capture the details once.</>}
         title={
           <>
-              {form?.kind === "fuel"
-                ? "Record a fill-up"
-                : form?.kind === "maintenance"
-                  ? "Log a service"
-                  : form?.type
+              {form?.kind !== "compliance"
+                ? addLabel(form?.kind || "")
+                : form?.type
                     ? "Record " + (DOCUMENT_LABELS[form.type as keyof typeof DOCUMENT_LABELS] || "document")
-                    : "Add a document"}
+                    : addLabel("compliance")}
           </>
         }
       >
@@ -338,6 +346,28 @@ export function VehicleProfile({ id }: { id: string }) {
             />
           )
         }
+      </FormDialog>
+      <FormDialog
+        open={editing}
+        onClose={() => setEditing(false)}
+        busy={saving}
+        noun="change"
+        title={"Edit " + v.registration}
+        description="Correct the details, add a photo, or take the vehicle off the road."
+      >
+        {(markDirty) => (
+          <VehicleForm
+            vehicle={v}
+            onBusyChange={setSaving}
+            onDirtyChange={markDirty}
+            onSuccess={() => {
+              setEditing(false);
+              truck.reload();
+              coverage.reload();
+              toast.success("Vehicle updated");
+            }}
+          />
+        )}
       </FormDialog>
     </>
   );

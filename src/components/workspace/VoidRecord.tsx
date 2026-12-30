@@ -10,11 +10,14 @@ export function VoidRecord({
   id,
   label,
   onVoided,
+  compact = false,
 }: {
-  kind: "fuel" | "maintenance" | "compliance";
+  kind: "fuel" | "maintenance" | "compliance" | "trips" | "trip-costs" | "trip-payments" | "takings";
   id: string;
   label: string;
   onVoided: () => void;
+  // Only the icon, for a line in a list.
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [reason, setReason] = useState(""),
@@ -50,9 +53,15 @@ export function VoidRecord({
   }
   return (
     <>
-      <button type="button" className="text-action danger-text" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={compact ? "icon-action" : "text-action danger-text"}
+        aria-label={compact ? "Void " + label : undefined}
+        title={compact ? "Void" : undefined}
+        onClick={() => setOpen(true)}
+      >
         <Ban size={14} aria-hidden="true" />
-        Void record
+        {!compact && "Void record"}
       </button>
       <FormDialog
         open={open}

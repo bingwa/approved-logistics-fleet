@@ -31,13 +31,18 @@ Built for Kenyan fleets specifically: Kenyan compliance documents (NTSA inspecti
 
 - Two confirmed pilots: one logistics operator (trucks) and one matatu SACCO (minibuses). Launching logistics first is a proposal, not decided.
 - Fuel records arrive both ways, and which dominates is not decided: clerks batch-entering collected receipts, and drivers logging at the pump on a phone. Design must support both until the pilots confirm.
-- Fuel efficiency is computed from full-to-full fills; odometer readings must not go backwards.
+- Fuel is assumed to come from filling stations. Only fleets that say they keep a tank of their own are asked about issuing from it.
+- Fuel efficiency is computed from full-to-full fills; odometer readings must not go backwards. Late receipts are placed in date order and the figures after them worked out again.
+- Every fill-up names its driver where known, and records who entered it.
+- Trucks earn by the trip: one record per paid load, with its price (whole trip or per tonne), trip costs and payments, including part payments. Matatus earn by the day: one record per vehicle per day.
+- How a matatu hands over money is set per vehicle: a fixed target or all the fares, and whether the crew or the owner buys fuel. Sources disagree on what is usual, so the app asks and never assumes. Each day keeps the terms it was recorded under.
+- Prices, payments and takings are for fleet managers. Drivers log their own trips and trip costs and never receive the price.
 - Compliance status is calculated daily in Africa/Nairobi time; documents expiring within 30 days need attention.
-- Email and SMS alert delivery are not enabled yet; alerts are in-app only.
+- Alerts refresh every morning at 6:00 Nairobi time and appear in the app. A morning email is built but needs an email sender set up; each person turns it on for themselves. SMS is not available.
 
 ## Capabilities and Constraints
 
-- Records today: vehicles (trucks), fuel, maintenance and services with spare parts, compliance documents with expiry and attachments, driver profiles with licence details and vehicle assignment, in-app notifications, CSV/PDF reports, user preferences (density, reduced motion).
+- Records today: vehicles (trucks), fuel, maintenance and services with spare parts, compliance documents with expiry and attachments, driver profiles with licence details and vehicle assignment, truck trips with customers and payments, daily matatu takings, in-app notifications, CSV/PDF reports, user preferences (density, reduced motion).
 - **Multi-operator SaaS:** one product sold to many fleets, not built for a single client. Per-operator data isolation is required and not yet implemented.
 - **Low-end Android and patchy mobile data:** screens must stay light and usable on mid/low-range phones over slow or intermittent connections.
 - **English and Swahili:** the interface must be ready for Swahili; English only today.

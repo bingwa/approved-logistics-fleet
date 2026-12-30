@@ -1,11 +1,9 @@
 "use client";
 import Link from "next/link";
 import { ArrowUpRight, Gauge, Truck, Wrench } from "lucide-react";
-import { fuelEconomy, serviceSchedule } from "@/lib/fleet-metrics";
+import { fuelEconomy, serviceDue, serviceSchedule } from "@/lib/fleet-metrics";
 import type { Coverage } from "./ComplianceCoverage";
 import { Empty, Status, date, money, number, rate, toneOf, type RecordRow } from "./shared";
-
-const days = (n: number) => Math.abs(n) + (Math.abs(n) === 1 ? " day" : " days");
 
 // Fuel leads with how far a shilling of fuel goes, per vehicle, not with a spend total.
 export function FuelOverview({ vehicles, fills }: { vehicles: RecordRow[]; fills: RecordRow[] }) {
@@ -36,7 +34,7 @@ export function FuelOverview({ vehicles, fills }: { vehicles: RecordRow[]; fills
         <div className="metric-row">
           {(
             [
-              ["Cost per km", fleet.kshPerKm !== null ? rate(fleet.kshPerKm) : "—"],
+              ["Fuel cost per km", fleet.kshPerKm !== null ? rate(fleet.kshPerKm) : "—"],
               ["Spend · last 30 days", money(fleet.recentSpend)],
               ["Litres · last 30 days", number(fleet.recentLitres) + " L"],
             ] as const
@@ -75,7 +73,7 @@ export function FuelOverview({ vehicles, fills }: { vehicles: RecordRow[]; fills
                   {r.kmpl !== null ? number(r.kmpl) + " km/L" : "Not measured"}
                 </strong>
                 <small className="economy-meta">
-                  {r.kshPerKm !== null ? rate(r.kshPerKm) + "/km · " : ""}
+                  {r.kshPerKm !== null ? rate(r.kshPerKm) + " fuel per km · " : ""}
                   {r.fills
                     ? `${r.fills} ${r.fills === 1 ? "fill" : "fills"} · last ${date(r.lastFill)}`
                     : "No fill-ups yet"}
@@ -109,7 +107,7 @@ export function ServiceOverview({
   onLog: (vehicleId: string) => void;
 }) {
   const { vehicles: rows, summary } = serviceSchedule(
-    vehicles.map((v) => ({ id: v.id, registration: String(v.registration), make: v.make, model: v.model })),
+    vehicles.map((v) => ({ ...v, registration: String(v.registration) })),
     services.map((s) => ({ ...s, truckId: String(s.truckId), serviceDate: String(s.serviceDate) })),
   );
   const next = rows.find((r) => r.state === "DUE_SOON" || r.state === "SCHEDULED");
@@ -122,7 +120,7 @@ export function ServiceOverview({
             <div className="amount">{summary.overdue}</div>
             <p className="caption">
               {next
-                ? `Next: ${next.registration} in ${days(next.daysToDue!)}`
+                ? `Next: ${next.registration} ${serviceDue(next)}`
                 : summary.unscheduled
                   ? `${summary.unscheduled} ${summary.unscheduled === 1 ? "vehicle has" : "vehicles have"} no service scheduled`
                   : "No upcoming services"}{" "}
@@ -137,7 +135,7 @@ export function ServiceOverview({
           {(
             [
               ["OVERDUE", "Overdue", summary.overdue],
-              ["DUE_SOON", "Due in 30 days", summary.dueSoon],
+              ["DUE_SOON", "Due soon", summary.dueSoon],
               ["NO_SCHEDULE", "No schedule", summary.unscheduled],
             ] as const
           ).map(([state, name, count]) => (
@@ -155,7 +153,7 @@ export function ServiceOverview({
       <section className="panel" aria-labelledby="schedule-title">
         <div className="panel-heading">
           <h2 id="schedule-title">Service schedule</h2>
-          <span className="meta-tag">{rows.length} vehicles</span>
+          <span className="meta-tag">{rows.length} {rows.length === 1 ? "vehicle" : "vehicles"}</span>
         </div>
         {!rows.length ? (
           <Empty title="No vehicles yet" text="Add a vehicle to plan its services." />
@@ -186,12 +184,8 @@ export function ServiceOverview({
                       <Status value={r.state} text={serviceLabels[r.state]} />
                     </td>
                     <td data-label="Next service">
-                      {r.nextDue ? date(r.nextDue) : "—"}
-                      {r.daysToDue !== null && (
-                        <small>
-                          {r.daysToDue < 0 ? days(r.daysToDue) + " overdue" : "in " + days(r.daysToDue)}
-                        </small>
-                      )}
+                      {[r.nextDue && date(r.nextDue), r.nextDueKm && number(r.nextDueKm) + " km"].filter(Boolean).join(" or ") || "—"}
+                      {r.state !== "NO_SCHEDULE" && <small>{serviceDue(r)}</small>}
                     </td>
                     <td data-label="Last service">{r.lastService ? date(r.lastService) : "None recorded"}</td>
                     <td>
@@ -222,9 +216,12 @@ export function ServiceOverview({
 export function FleetOverview({
   vehicles,
   coverage,
+  toAct,
 }: {
   vehicles: RecordRow[];
   coverage: Coverage | null;
+  // Vehicles whose verdict is Act; not known while loading.
+  toAct?: number;
 }) {
   const active = vehicles.filter((v) => !v.status || v.status === "ACTIVE").length;
   const inMaintenance = vehicles.filter((v) => v.status === "MAINTENANCE").length;
@@ -249,9 +246,9 @@ export function FleetOverview({
         </div>
       </div>
       <div className="metric-row">
-        <div className="metric-tile" data-tone={active ? "ok" : "neutral"}>
-          <strong>{active}</strong>
-          <small>Active</small>
+        <div className="metric-tile" data-tone={toAct ? "bad" : "neutral"}>
+          <strong>{toAct ?? "—"}</strong>
+          <small>To act on now</small>
         </div>
         <div className="metric-tile" data-tone={inMaintenance ? "warn" : "neutral"}>
           <strong>{inMaintenance}</strong>

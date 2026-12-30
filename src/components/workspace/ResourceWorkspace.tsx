@@ -21,9 +21,15 @@ import {
 import { ActivityForm } from "./ActivityForm";
 
 import { VehicleForm } from "./VehicleForm";
+import { vehicleKindName } from "./VehicleArt";
+import { VehiclePicture } from "./VehiclePicture";
+import { workAreaNames } from "@/lib/work-areas";
+import { verdictNames, type Verdict } from "@/lib/vehicle-health";
 import { FormDialog } from "./FormDialog";
 import { VoidRecord } from "./VoidRecord";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { PHONE_QUERY, useMediaQuery } from "@/components/ui/use-media-query";
 import { ComplianceCoverage, type Coverage } from "./ComplianceCoverage";
 import { FleetOverview, FuelOverview, ServiceOverview } from "./ModuleOverview";
 import Link from "next/link";
@@ -39,9 +45,17 @@ import {
   date,
   label,
   exportCsv,
-  type RecordRow, toneOf } from "./shared";
+  fuelPlace,
+  type RecordRow, toneOf, savedMessage, addLabel } from "./shared";
 import { toast } from "sonner";
 export type Kind = "vehicles" | "fuel" | "maintenance" | "compliance";
+// What an empty module is for, and the first thing to do in it.
+const firstUse: Record<string, [string, string]> = {
+  vehicles: ["No vehicles yet", "Add a vehicle with its current odometer reading to start recording fuel, services and documents."],
+  fuel: ["No fill-ups recorded yet", "Record each fill-up with its odometer reading. Fuel economy appears after two full-tank fill-ups."],
+  maintenance: ["No services logged yet", "Log each service with its labour and parts to see what every vehicle costs to keep on the road."],
+  compliance: ["No documents on file yet", "Add each vehicle's documents with their expiry dates so m-fleet can warn you before they lapse."],
+};
 const config = {
   vehicles: {
     endpoint: "trucks",
@@ -55,7 +69,7 @@ const config = {
     endpoint: "fuel",
     key: "fuelRecords",
     name: "Fuel records",
-    singular: "fuel record",
+    singular: "fill-up",
     desc: "Fill-ups, fuel economy and cost per vehicle",
     icon: Fuel,
   },
@@ -109,6 +123,13 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const coverageOf = new Map(
     (coverage.data?.vehicles || []).map((v) => [v.truckId, v]),
   );
+  const health = useData<{ vehicles: { truckId: string; verdict: Verdict; reason: string }[] }>(
+    kind === "vehicles" ? "/api/trucks/health" : null,
+  );
+  const healthOf = new Map((health.data?.vehicles || []).map((v) => [v.truckId, v]));
+  const verdictOf = (r: RecordRow) => healthOf.get(r.id)?.verdict;
+  const verdicts = (Object.keys(verdictNames) as Verdict[]).filter((v) => health.data?.vehicles.some((h) => h.verdict === v));
+  const isPhone = useMediaQuery(PHONE_QUERY);
   const [prefill, setPrefill] = useState<{ vehicle?: string; type?: string }>(
     {},
   );
@@ -155,13 +176,15 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   const options = [...new Set(records.map(state))];
   const filtered = records.filter(
     (r) =>
-      (filter === "all" || state(r) === filter) &&
+      (filter === "all" || (filter in verdictNames ? verdictOf(r) === filter : state(r) === filter)) &&
       [
         r.registration,
         r.truck?.registration,
         r.make,
         r.model,
-        r.fuelStation,
+        r.chassisNumber,
+        r.engineNumber,
+        r.stationName,
         r.driverName,
         r.attendantName,
         r.route,
@@ -174,14 +197,6 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  // A fill can be voided only while no later fill on the same vehicle depends on it.
-  const isLatestFill = (r: RecordRow) =>
-    !records.some(
-      (o) =>
-        o.id !== r.id &&
-        (o.truckId || o.truck?.id) === (r.truckId || r.truck?.id) &&
-        new Date(String(o.date)).getTime() > new Date(String(r.date)).getTime(),
-    );
   const chosen = selected
     ? filtered.find((r) => r.id === selected)
     : filtered[0];
@@ -191,7 +206,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
   );
   const titles =
     kind === "vehicles"
-      ? ["Vehicle", "Type", "Odometer", "Status", "Compliance"]
+      ? ["Vehicle", "How it is doing", "Status", "Compliance"]
       : kind === "fuel"
         ? ["Vehicle / station", "Date", "Volume", "Total"]
         : kind === "maintenance"
@@ -201,8 +216,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     return kind === "vehicles"
       ? [
           r.registration,
-          r.vehicleType === "MATATU" ? "Matatu" : "Truck",
-          number(r.currentMileage) + " km",
+          verdictOf(r) ? verdictNames[verdictOf(r)!] : health.loading ? "Checking…" : "Not known",
           label(r.status),
           label(coverageOf.get(r.id)?.status || "Not recorded"),
         ]
@@ -241,24 +255,38 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
     closeForm();
     reload();
     coverage.reload();
-    toast.success(kind === "vehicles" ? "Vehicle added" : "Record saved");
+    health.reload();
+    if (kind === "vehicles")
+      // A vehicle is only useful once its documents are on file: point straight at that.
+      toast.success("Vehicle added", {
+        description: "Next, put its documents on file to see whether it can legally work.",
+        action: { label: "Add documents", onClick: () => router.push("/compliance") },
+        duration: 10000,
+      });
+    else toast.success(savedMessage(kind));
   }
   const fields: [string, unknown][] = !chosen
     ? []
     : kind === "vehicles"
       ? [
-          ["Type", chosen.vehicleType === "MATATU" ? "Matatu" : "Truck"],
+          ["Type", vehicleKindName(chosen.vehicleType)],
           ["Make & model", [chosen.make, chosen.model].join(" ")],
           ["Year", chosen.year],
           ["Odometer", number(chosen.currentMileage) + " km"],
+          ["Chassis number", chosen.chassisNumber],
+          ["Engine number", chosen.engineNumber],
         ]
       : kind === "fuel"
         ? [
             ["Filled on", date(chosen.date)],
             ["Volume", number(chosen.liters) + " L"],
             ["Price / litre", money(chosen.costPerLiter)],
+            ["Odometer", number(chosen.odometerReading) + " km"],
+            ["Driver", chosen.driverName],
+            ["Filled at", fuelPlace(chosen)],
+            ...(chosen.attendantName ? [["Issued by", chosen.attendantName] as [string, unknown]] : []),
             ["Route", chosen.route],
-            ["Attendant", chosen.attendantName],
+            ["Entered by", chosen.enteredByName],
             ["Fill type", chosen.fullTank ? "Full tank" : "Partial fill"],
             [
               "Efficiency",
@@ -271,6 +299,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           ? [
               ["Service date", date(chosen.serviceDate)],
               ["Service", label(chosen.serviceType)],
+              ["Worked on", workAreaNames(chosen.workAreas) || null],
+              ["Odometer", chosen.mileageAtService ? number(chosen.mileageAtService) + " km" : null],
               ["Vendor", chosen.vendorName],
               ["Labour", money(chosen.laborCost)],
               ["Parts", money(chosen.partsCost)],
@@ -282,303 +312,8 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               ["Expires", date(chosen.expiryDate)],
               ["Authority", chosen.issuingAuthority],
             ];
-  return (
-    <>
-      <PageHeader
-        subtitle={c.desc}
-        actions={
-          <>
-          <button
-            className="secondary-action"
-            aria-label={"Export " + c.name.toLowerCase()}
-            disabled={loading || !filtered.length || !!error}
-            onClick={() => {
-              exportCsv(kind, titles, filtered.map(row));
-              toast.success("Export downloaded");
-            }}
-          >
-            <Download size={15} />
-            <span className="action-label">Export</span>
-          </button>
-          {canAdd && (
-            <button
-              className="primary-action"
-              onClick={() => setOpen(true)}
-              aria-label={"Add " + c.singular}
-            >
-              <Plus size={16} />
-              <span className="action-label">Add {c.singular}</span>
-            </button>
-          )}
-          </>
-        }
-      />
-      {kind !== "compliance" && (
-        <div className="module-stack">
-          {loading || (kind !== "vehicles" && fleet.loading) ? (
-            <section className="panel">
-              <Loading />
-            </section>
-          ) : kind === "fuel" ? (
-            <FuelOverview vehicles={fleet.data?.trucks || []} fills={records} />
-          ) : kind === "maintenance" ? (
-            <ServiceOverview
-              vehicles={fleet.data?.trucks || []}
-              services={records}
-              canAdd={canAdd}
-              onLog={(vehicle) => {
-                setPrefill({ vehicle });
-                setOpen(true);
-              }}
-            />
-          ) : (
-            <FleetOverview vehicles={records} coverage={coverage.data} />
-          )}
-        </div>
-      )}
-      {kind === "compliance" && (
-        <div className="module-stack">
-          <section className="panel">
-            <div className="metric-hero">
-              <div>
-                <p className="muted small">Vehicles legally covered</p>
-                <div className="amount">
-                  {coverage.loading || coverage.error || !coverage.data?.summary
-                    ? "—"
-                    : coverage.data?.summary.covered + " of " + coverage.data?.summary.total}
-                </div>
-                <p className="caption">
-                  Every required document on file and in date ·{" "}
-                  {money(total)} recorded on documents
-                </p>
-              </div>
-              <div className="hero-icon">
-                <c.icon size={27} />
-              </div>
-            </div>
-            <div className="metric-row">
-              {(
-                [
-                  ["NOT_COVERED", "Not covered", coverage.data?.summary?.notCovered],
-                  ["DUE_SOON", "Due soon", coverage.data?.summary?.dueSoon],
-                  ["COVERED", "Covered", coverage.data?.summary?.covered],
-                ] as const
-              ).map(([s, name, count]) => (
-                <div
-                  className="metric-tile"
-                  key={s}
-                  data-tone={count ? toneOf(s) : "neutral"}
-                >
-                  <strong>{count ?? "—"}</strong>
-                  <small>{name}</small>
-                </div>
-              ))}
-            </div>
-          </section>
-          <ComplianceCoverage
-            coverage={coverage.data}
-            loading={coverage.loading}
-            error={coverage.error}
-            reload={coverage.reload}
-            canAdd={canAdd}
-            focusVehicle={params.get("vehicle")}
-            onOpenDocument={(id) => {
-              setSelected(id);
-              setQuery("");
-              setFilter("all");
-              detailsRef.current?.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-              });
-            }}
-            onRecord={(vehicle, type) => {
-              setPrefill({ vehicle, type });
-              setOpen(true);
-            }}
-          />
-        </div>
-      )}
-      <div className="content-grid">
-        <div className="content-main">
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>
-                {
-                  {
-                    vehicles: "Fleet register",
-                    fuel: "Fill-up history",
-                    maintenance: "Service history",
-                    compliance: "Document history",
-                  }[kind]
-                }
-              </h2>
-              <span className="meta-tag">{records.length} on file</span>
-            </div>
-            <div className="record-filters">
-              <label className="search-box">
-                <Search size={16} />
-                <span className="sr-only">Search {c.name}</span>
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search vehicle or details…"
-                />
-              </label>
-              <select
-                className="filter-select"
-                aria-label="Filter records"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <option value="all">
-                  All {kind === "vehicles" ? "vehicles" : "records"}
-                </option>
-                {options.map((o) => (
-                  <option key={o} value={o}>
-                    {label(o)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {loading ? (
-              <Loading />
-            ) : error ? (
-              <Failure error={error} retry={reload} />
-            ) : !filtered.length ? (
-              <Empty
-                title={
-                  records.length
-                    ? "No matching records"
-                    : "Your first " + c.singular + " starts here"
-                }
-                text={
-                  records.length
-                    ? "Try another search or clear your filters."
-                    : "Add a " +
-                      c.singular +
-                      " to build a reliable history for your fleet."
-                }
-              >
-                {records.length > 0 && (
-                  <button
-                    className="secondary-action"
-                    onClick={() => {
-                      setQuery("");
-                      setFilter("all");
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </Empty>
-            ) : (
-              <div className="data-table-wrap">
-                <table className="data-table stack-on-phone">
-                  <thead>
-                    <tr>
-                      {titles.map((t) => (
-                        <th key={t} scope="col">
-                          {t}
-                        </th>
-                      ))}
-                      <th>
-                        <span className="sr-only">Details</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((r) => (
-                      <tr
-                        key={r.id}
-                        className={chosen?.id === r.id ? "selected" : ""}
-                        onClick={() => setSelected(r.id)}
-                      >
-                        {row(r).map((v, i) => (
-                          <td key={i} data-label={i ? titles[i] : undefined}>
-                            {i === 0 ? (
-                              <>
-                                <strong>
-                                  <span className="plate">{String(v ?? "—")}</span>
-                                </strong>
-                                <small>
-                                  {kind === "vehicles"
-                                    ? [r.make, r.model, r.year].join(" ")
-                                    : kind === "fuel"
-                                      ? r.attendantName
-                                      : kind === "maintenance"
-                                        ? r.description
-                                        : label(r.documentType)}
-                                </small>
-                              </>
-                            ) : (kind === "vehicles" && i === 3) ||
-                              (kind === "compliance" && i === 2) ? (
-                              <Status value={state(r)} />
-                            ) : kind === "vehicles" && i === 4 ? (
-                              <Status
-                                value={coverageOf.get(r.id)?.status || "NONE"}
-                                text={
-                                  coverage.loading
-                                    ? "Checking…"
-                                    : label(coverageOf.get(r.id)?.status || "Not recorded")
-                                }
-                              />
-                            ) : (
-                              v
-                            )}
-                          </td>
-                        ))}
-                        <td>
-                          {kind === "vehicles" ? (
-                            <Link
-                              className="icon-action"
-                              style={{ width: 30, height: 30 }}
-                              href={"/vehicles/" + r.id}
-                              aria-label={"Open vehicle profile for " + r.registration}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <ArrowUpRight size={14} />
-                            </Link>
-                          ) : (
-                          <button
-                            className="icon-action"
-                            style={{ width: 30, height: 30 }}
-                            aria-label={
-                              "View details for " +
-                              (r.registration || r.truck?.registration) +
-                              " " +
-                              date(r.date || r.serviceDate || r.expiryDate)
-                            }
-                            aria-pressed={chosen?.id === r.id}
-                            onClick={() => setSelected(r.id)}
-                          >
-                            <ArrowUpRight size={14} />
-                          </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <div className="table-footer">
-              <span>
-                {filtered.length} of {records.length} records
-              </span>
-              <span>Select a row to view details</span>
-            </div>
-          </section>
-        </div>
-        <aside
-          className="content-rail"
-          ref={detailsRef}
-          tabIndex={-1}
-          aria-label="Selected record details"
-          aria-live="polite"
-        >
-          <div className="rail-label">
-            Record details <small>{chosen ? "Selected" : "No selection"}</small>
-          </div>
+  // On a phone the details open over the list in a bottom sheet; wider screens keep the rail.
+  const detailsPanel = (
           <section className="panel">
             {chosen && !loading && !error ? (
               <>
@@ -588,6 +323,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                   </span>
                   <Status value={state(chosen)} />
                 </div>
+                {kind === "vehicles" && <VehiclePicture type={chosen.vehicleType} photoUrl={chosen.photoUrl} size="md" />}
                 <h2 className="detail-title">
                   <span className="plate plate-lg">
                     {chosen.registration || chosen.truck?.registration}
@@ -690,6 +426,16 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                       </button>
                     )}
                   </div>
+                ) : chosen.review && !chosen.review.outcome ? (
+                  <div className="renew-item" data-tone="warn">
+                    <strong>Saved with a warning</strong>
+                    {chosen.review.checks.map((c) => (
+                      <small key={c.code}>{c.message}</small>
+                    ))}
+                    <Link className="secondary-action" href="/review">
+                      Open review list <ArrowUpRight size={14} aria-hidden="true" />
+                    </Link>
+                  </div>
                 ) : (
                 <div className="detail-item">
                   <span className="detail-icon">
@@ -707,30 +453,23 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                 )}
                 {kind !== "vehicles" && canManage && (
                   <div className="rail-manage">
-                    {kind === "fuel" && !isLatestFill(chosen) ? (
-                      <small>
-                        Only the latest fill-up for {chosen.truck?.registration} can be
-                        voided, because later fills depend on its odometer.
-                      </small>
-                    ) : (
-                      <VoidRecord
-                        kind={kind}
-                        id={chosen.id}
-                        label={
-                          kind === "fuel"
-                            ? "this fill-up"
-                            : kind === "maintenance"
-                              ? "this service record"
-                              : "this document"
-                        }
-                        onVoided={() => {
-                          setSelected(null);
-                          reload();
-                          coverage.reload();
-                          fleet.reload();
-                        }}
-                      />
-                    )}
+                    <VoidRecord
+                      kind={kind}
+                      id={chosen.id}
+                      label={
+                        kind === "fuel"
+                          ? "this fill-up"
+                          : kind === "maintenance"
+                            ? "this service record"
+                            : "this document"
+                      }
+                      onVoided={() => {
+                        setSelected(null);
+                        reload();
+                        coverage.reload();
+                        fleet.reload();
+                      }}
+                    />
                   </div>
                 )}
               </>
@@ -745,6 +484,323 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
               />
             )}
           </section>
+  );
+  return (
+    <>
+      <PageHeader
+        subtitle={c.desc}
+        actions={
+          <>
+          <button
+            className="secondary-action"
+            aria-label={"Export " + c.name.toLowerCase()}
+            disabled={loading || !filtered.length || !!error}
+            onClick={() => {
+              if (kind === "vehicles")
+                exportCsv(kind, [...titles, "Main reason", "Type", "Odometer · km"], filtered.map((r) => [...row(r), healthOf.get(r.id)?.reason, vehicleKindName(r.vehicleType), r.currentMileage]));
+              else exportCsv(kind, titles, filtered.map(row));
+              toast.success(c.name + " downloaded as a CSV file");
+            }}
+          >
+            <Download size={15} />
+            <span className="action-label">Export</span>
+          </button>
+          {canAdd && (
+            <button
+              className="primary-action"
+              onClick={() => setOpen(true)}
+              aria-label={addLabel(kind)}
+            >
+              <Plus size={16} />
+              <span className="action-label">{addLabel(kind)}</span>
+            </button>
+          )}
+          </>
+        }
+      />
+      {kind !== "compliance" && (
+        <div className="module-stack">
+          {loading || (kind !== "vehicles" && fleet.loading) ? (
+            <section className="panel">
+              <Loading />
+            </section>
+          ) : kind === "fuel" ? (
+            <FuelOverview vehicles={fleet.data?.trucks || []} fills={records} />
+          ) : kind === "maintenance" ? (
+            <ServiceOverview
+              vehicles={fleet.data?.trucks || []}
+              services={records}
+              canAdd={canAdd}
+              onLog={(vehicle) => {
+                setPrefill({ vehicle });
+                setOpen(true);
+              }}
+            />
+          ) : (
+            <FleetOverview
+              vehicles={records}
+              coverage={coverage.data}
+              toAct={health.data?.vehicles.filter((v) => v.verdict === "ACT").length}
+            />
+          )}
+        </div>
+      )}
+      {kind === "compliance" && (
+        <div className="module-stack">
+          <section className="panel">
+            <div className="metric-hero">
+              <div>
+                <p className="muted small">Vehicles that can legally work today</p>
+                <div className="amount">
+                  {coverage.loading || coverage.error || !coverage.data?.summary
+                    ? "—"
+                    : coverage.data.summary.total - coverage.data.summary.notCovered + " of " + coverage.data.summary.total}
+                </div>
+                <p className="caption">
+                  Every required document on file and in date ·{" "}
+                  {money(total)} recorded on documents
+                </p>
+              </div>
+              <div className="hero-icon">
+                <c.icon size={27} />
+              </div>
+            </div>
+            <div className="metric-row">
+              {(
+                [
+                  ["NOT_COVERED", "Not covered", coverage.data?.summary?.notCovered],
+                  ["DUE_SOON", "Due soon", coverage.data?.summary?.dueSoon],
+                  ["COVERED", "Covered", coverage.data?.summary?.covered],
+                ] as const
+              ).map(([s, name, count]) => (
+                <div
+                  className="metric-tile"
+                  key={s}
+                  data-tone={count ? toneOf(s) : "neutral"}
+                >
+                  <strong>{count ?? "—"}</strong>
+                  <small>{name}</small>
+                </div>
+              ))}
+            </div>
+          </section>
+          <ComplianceCoverage
+            coverage={coverage.data}
+            loading={coverage.loading}
+            error={coverage.error}
+            reload={coverage.reload}
+            canAdd={canAdd}
+            focusVehicle={params.get("vehicle")}
+            onOpenDocument={(id) => {
+              setSelected(id);
+              setQuery("");
+              setFilter("all");
+              detailsRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            }}
+            onRecord={(vehicle, type) => {
+              setPrefill({ vehicle, type });
+              setOpen(true);
+            }}
+          />
+        </div>
+      )}
+      <div className="content-grid">
+        <div className="content-main">
+          <section className="panel">
+            <div className="panel-heading">
+              <h2>
+                {
+                  {
+                    vehicles: "Fleet register",
+                    fuel: "Fill-up history",
+                    maintenance: "Service history",
+                    compliance: "Document history",
+                  }[kind]
+                }
+              </h2>
+              <span className="meta-tag">{records.length} on file</span>
+            </div>
+            <div className="record-filters">
+              <label className="search-box">
+                <Search size={16} />
+                <span className="sr-only">Search {c.name}</span>
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search vehicle or details…"
+                />
+              </label>
+              <select
+                className="filter-select"
+                aria-label="Filter records"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="all">
+                  All {kind === "vehicles" ? "vehicles" : "records"}
+                </option>
+                {verdicts.map((v) => (
+                  <option key={v} value={v}>
+                    {verdictNames[v]}
+                  </option>
+                ))}
+                {options.map((o) => (
+                  <option key={o} value={o}>
+                    {label(o)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {loading ? (
+              <Loading />
+            ) : error ? (
+              <Failure error={error} retry={reload} />
+            ) : !filtered.length ? (
+              <Empty
+                title={records.length ? "No matching records" : firstUse[kind][0]}
+                text={
+                  records.length
+                    ? "Nothing matches this search and filter. Change them or clear both."
+                    : firstUse[kind][1]
+                }
+              >
+                {records.length > 0 && (
+                  <button
+                    className="secondary-action"
+                    onClick={() => {
+                      setQuery("");
+                      setFilter("all");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                )}
+                {!records.length &&
+                  (canAdd ? (
+                    <button className="primary-action" onClick={() => setOpen(true)}>
+                      <Plus size={16} aria-hidden="true" />
+                      {addLabel(kind)}
+                    </button>
+                  ) : (
+                    <p className="muted small">Your account is view-only. A fleet manager adds these records.</p>
+                  ))}
+              </Empty>
+            ) : (
+              <div className="data-table-wrap">
+                <table className="data-table stack-on-phone">
+                  <thead>
+                    <tr>
+                      {titles.map((t) => (
+                        <th key={t} scope="col">
+                          {t}
+                        </th>
+                      ))}
+                      <th>
+                        <span className="sr-only">Details</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={chosen?.id === r.id ? "selected" : ""}
+                        onClick={() => setSelected(r.id)}
+                      >
+                        {row(r).map((v, i) => (
+                          <td key={i} data-label={i ? titles[i] : undefined}>
+                            {i === 0 ? (
+                              <>
+                                <strong>
+                                  {kind === "vehicles" && <VehiclePicture type={r.vehicleType} photoUrl={r.photoUrl} />}
+                                  <span className="plate">{String(v ?? "—")}</span>
+                                </strong>
+                                <small>
+                                  {kind === "vehicles"
+                                    ? [r.make, r.model, r.year].join(" ")
+                                    : kind === "fuel"
+                                      ? [r.driverName, r.source === "OWN_TANK" ? "Own tank" : r.stationName].filter(Boolean).join(" · ")
+                                      : kind === "maintenance"
+                                        ? workAreaNames(r.workAreas) || r.description
+                                        : label(r.documentType)}
+                                </small>
+                              </>
+                            ) : kind === "vehicles" && i === 1 && verdictOf(r) ? (
+                              <div className="health-cell">
+                                <Status value={verdictOf(r)!} text={String(v)} />
+                                <small>{healthOf.get(r.id)!.reason}</small>
+                              </div>
+                            ) : (kind === "vehicles" && i === 2) ||
+                              (kind === "compliance" && i === 2) ? (
+                              <Status value={state(r)} />
+                            ) : kind === "vehicles" && i === 3 ? (
+                              <Status
+                                value={coverageOf.get(r.id)?.status || "NONE"}
+                                text={
+                                  coverage.loading
+                                    ? "Checking…"
+                                    : label(coverageOf.get(r.id)?.status || "Not recorded")
+                                }
+                              />
+                            ) : (
+                              v
+                            )}
+                          </td>
+                        ))}
+                        <td>
+                          {kind === "vehicles" ? (
+                            <Link
+                              className="icon-action row-action"
+                                href={"/vehicles/" + r.id}
+                              aria-label={"Open vehicle profile for " + r.registration}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ArrowUpRight size={14} />
+                            </Link>
+                          ) : (
+                          <button
+                            className="icon-action row-action"
+                            aria-label={
+                              "View details for " +
+                              (r.registration || r.truck?.registration) +
+                              " " +
+                              date(r.date || r.serviceDate || r.expiryDate)
+                            }
+                            aria-pressed={chosen?.id === r.id}
+                            onClick={() => setSelected(r.id)}
+                          >
+                            <ArrowUpRight size={14} />
+                          </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="table-footer">
+              <span>
+                {filtered.length} of {records.length} records
+              </span>
+              <span>Select a row to view details</span>
+            </div>
+          </section>
+        </div>
+        <aside
+          className="content-rail"
+          ref={detailsRef}
+          tabIndex={-1}
+          aria-label="Selected record details"
+          aria-live="polite"
+        >
+          <div className="rail-label">
+            Record details <small>{chosen ? "Selected" : "No selection"}</small>
+          </div>
+          {!isPhone && detailsPanel}
           <p className="rail-note">
             <FileText size={13} style={{ display: "inline", marginRight: 5 }} />
             {kind === "fuel"
@@ -755,6 +811,20 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
           </p>
         </aside>
       </div>
+      <Sheet
+        open={isPhone && !!selected && !!chosen}
+        onOpenChange={(value) => {
+          if (!value) setSelected(null);
+        }}
+      >
+        <SheetContent side="bottom" className="record-sheet" aria-describedby={undefined}>
+          <SheetTitle className="sr-only">
+            {c.singular[0].toUpperCase() + c.singular.slice(1)} details
+          </SheetTitle>
+          <span className="sheet-handle" aria-hidden="true" />
+          {detailsPanel}
+        </SheetContent>
+      </Sheet>
       <FormDialog
         open={!!editingVehicle}
         onClose={() => setEditingVehicle(null)}
@@ -773,6 +843,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
                 setEditingVehicle(null);
                 reload();
                 coverage.reload();
+                health.reload();
                 toast.success("Vehicle updated");
               }}
             />
@@ -787,7 +858,7 @@ export function ResourceWorkspace({ kind }: { kind: Kind }) {
         title={
           prefill.type && kind === "compliance"
             ? "Record " + (DOCUMENT_LABELS[prefill.type as RequiredDocument] || "document")
-            : "Add " + c.singular
+            : addLabel(kind)
         }
         description={
           kind === "vehicles"

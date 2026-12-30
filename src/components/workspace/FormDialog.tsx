@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import {
   Dialog,
@@ -32,6 +32,9 @@ export function FormDialog({
 }) {
   const [dirty, setDirty] = useState(false),
     [confirming, setConfirming] = useState(false);
+  // While the dialog fades out it keeps showing what it held, so it never shrinks to an empty box.
+  const shown = useRef({ title, description, content: null as React.ReactNode });
+  if (open) shown.current = { title, description, content: children(setDirty) };
   useEffect(() => {
     if (!open) {
       setDirty(false);
@@ -49,8 +52,8 @@ export function FormDialog({
     >
       <DialogContent className={className}>
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+          <DialogTitle>{shown.current.title}</DialogTitle>
+          {shown.current.description && <DialogDescription>{shown.current.description}</DialogDescription>}
         </DialogHeader>
         {confirming && (
           <div className="discard-confirm" role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-text">
@@ -69,7 +72,7 @@ export function FormDialog({
             </div>
           </div>
         )}
-        {children(setDirty)}
+        {shown.current.content}
       </DialogContent>
     </Dialog>
   );
